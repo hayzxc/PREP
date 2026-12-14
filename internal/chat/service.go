@@ -45,16 +45,12 @@ var (
 	mentionPattern = regexp.MustCompile(`<@([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})>`)
 )
 
-type TxAuditor interface {
-	LogTx(ctx context.Context, tx pgx.Tx, actorID *uuid.UUID, action, targetType, targetID string, detail any) error
-}
-
 type Service struct {
 	pool      *pgxpool.Pool
 	q         *store.Queries
 	publisher contract.Publisher
 	notifier  contract.Notifier
-	audit     TxAuditor
+	audit     contract.Auditor
 }
 
 var (
@@ -62,7 +58,7 @@ var (
 	_ contract.DivisionChannels = (*Service)(nil)
 )
 
-func NewService(pool *pgxpool.Pool, publisher contract.Publisher, notifier contract.Notifier, audit TxAuditor) *Service {
+func NewService(pool *pgxpool.Pool, publisher contract.Publisher, notifier contract.Notifier, audit contract.Auditor) *Service {
 	return &Service{pool: pool, q: store.New(pool), publisher: publisher, notifier: notifier, audit: audit}
 }
 
@@ -118,7 +114,20 @@ type mentionPayload struct {
 	SenderID       uuid.UUID `json:"sender_id"`
 }
 
-func (s *Service) ListConversations(ctx context.Context, actor contract.Actor) ([]Conversation, error) {
+const ScopeAll = "all"
+
+type conversationUpdatedData struct {
+	ConversationID uuid.UUID `json:"conversation_id"`
+}
+
+func (s *Service) ListConversations(ctx context.Context, actor contract.Actor, scope string) ([]Conversation, error) {
+	switch scope {
+	case "":
+	case ScopeAll:
+		return s.listAllChannels(ctx, actor)
+	default:
+		return nil, platform.Validation("Parameter scope hanya boleh all.")
+	}
 	rows, err := s.q.ListConversationsForUser(ctx, store.ListConversationsForUserParams{UserID: actor.ID})
 	if err != nil {
 		return nil, fmt.Errorf("list conversations: %w", err)
@@ -134,6 +143,37 @@ func (s *Service) ListConversations(ctx context.Context, actor contract.Actor) (
 	out := make([]Conversation, 0, len(rows))
 	for _, row := range rows {
 		out = append(out, conversationFromRow(row, members[row.ID]))
+	}
+	return out, nil
+}
+
+func (s *Service) listAllChannels(ctx context.Context, actor contract.Actor) ([]Conversation, error) {
+	if actor.Role != contract.RoleAdmin {
+		return nil, platform.ErrForbidden
+	}
+	rows, err := s.q.ListAllChannels(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list all channels: %w", err)
+	}
+	memberRows, err := s.q.ListMembersOfAllChannels(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list channel members: %w", err)
+	}
+	members := make(map[uuid.UUID][]uuid.UUID, len(rows))
+	for _, m := range memberRows {
+		members[m.ConversationID] = append(members[m.ConversationID], m.UserID)
+	}
+	out := make([]Conversation, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, Conversation{
+			ID:         row.ID,
+			Type:       row.Type,
+			Name:       row.Name,
+			DivisionID: row.DivisionID,
+			IsDefault:  row.IsDefault,
+			MemberIDs:  nonNilIDs(members[row.ID]),
+			CreatedAt:  row.CreatedAt.UTC(),
+		})
 	}
 	return out, nil
 }
@@ -179,27 +219,47 @@ func nonNilIDs(ids []uuid.UUID) []uuid.UUID {
 	return ids
 }
 
+func (s *Service) publishConversationUpdated(ctx context.Context, conversationID uuid.UUID, extra ...uuid.UUID) {
+	members, err := s.q.ListMemberIDs(ctx, conversationID)
+	if err != nil {
+		slog.ErrorContext(ctx, "publish conversation.updated", "conversation_id", conversationID, "error", err)
+		return
+	}
+	s.publisher.ToUsers(ctx, append(members, extra...), EventConversationUpdated, conversationUpdatedData{ConversationID: conversationID})
+}
+
 type CreateConversationInput struct {
-	Type      string      `json:"type"`
-	UserID    *uuid.UUID  `json:"user_id"`
-	Name      *string     `json:"name"`
-	MemberIDs []uuid.UUID `json:"member_ids"`
+	Type       string      `json:"type"`
+	UserID     *uuid.UUID  `json:"user_id"`
+	Name       *string     `json:"name"`
+	MemberIDs  []uuid.UUID `json:"member_ids"`
+	DivisionID *uuid.UUID  `json:"division_id"`
 }
 
 func (s *Service) CreateConversation(ctx context.Context, actor contract.Actor, in CreateConversationInput) (Conversation, bool, error) {
+	var conv Conversation
+	var created bool
+	var err error
 	switch in.Type {
 	case TypeDM:
-		return s.createDM(ctx, actor, in)
+		conv, created, err = s.createDM(ctx, actor, in)
 	case TypeDivision, TypeCross:
-		conv, err := s.createChannel(ctx, actor, in)
-		return conv, err == nil, err
+		conv, err = s.createChannel(ctx, actor, in)
+		created = err == nil
 	default:
 		return Conversation{}, false, platform.Validation("Tipe percakapan harus dm, division, atau cross.")
 	}
+	if err != nil {
+		return Conversation{}, false, err
+	}
+	if created {
+		s.publishConversationUpdated(ctx, conv.ID)
+	}
+	return conv, created, nil
 }
 
 func (s *Service) createDM(ctx context.Context, actor contract.Actor, in CreateConversationInput) (Conversation, bool, error) {
-	if in.Name != nil || in.MemberIDs != nil {
+	if in.Name != nil || in.MemberIDs != nil || in.DivisionID != nil {
 		return Conversation{}, false, platform.Validation("DM hanya memakai field user_id.")
 	}
 	if in.UserID == nil || *in.UserID == uuid.Nil {
@@ -224,7 +284,11 @@ func (s *Service) createDM(ctx context.Context, actor contract.Actor, in CreateC
 }
 
 func (s *Service) createChannel(ctx context.Context, actor contract.Actor, in CreateConversationInput) (Conversation, error) {
-	if err := requireChannelCreator(actor, in.Type); err != nil {
+	if actor.Role != contract.RoleAdmin && actor.Role != contract.RoleHead {
+		return Conversation{}, platform.ErrForbidden
+	}
+	divisionID, err := channelDivision(actor, in)
+	if err != nil {
 		return Conversation{}, err
 	}
 	if in.UserID != nil {
@@ -238,23 +302,25 @@ func (s *Service) createChannel(ctx context.Context, actor contract.Actor, in Cr
 		return Conversation{}, err
 	}
 	memberIDs := uniqueIDs(in.MemberIDs)
-	if in.Type == TypeCross && actor.Role == contract.RoleHead && !slices.Contains(memberIDs, actor.ID) {
+	if actor.Role == contract.RoleHead && !slices.Contains(memberIDs, actor.ID) {
 		memberIDs = append(memberIDs, actor.ID)
 	}
 
 	var conv Conversation
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
+		if divisionID != nil {
+			if _, err := q.GetDivisionName(ctx, *divisionID); errors.Is(err, pgx.ErrNoRows) {
+				return platform.Validation("Divisi tidak ditemukan.")
+			} else if err != nil {
+				return fmt.Errorf("get division: %w", err)
+			}
+		}
 		users, err := loadActiveUsers(ctx, q, memberIDs)
 		if err != nil {
 			return err
 		}
-		var divisionID *uuid.UUID
-		if in.Type == TypeDivision {
-			divisionID, err = channelDivision(actor, users)
-			if err != nil {
-				return err
-			}
+		if divisionID != nil {
 			for _, u := range users {
 				if !canJoinDivisionChannel(u, *divisionID) {
 					return platform.Validation("Anggota channel divisi harus dari divisi itu.")
@@ -278,7 +344,7 @@ func (s *Service) createChannel(ctx context.Context, actor contract.Actor, in Cr
 		slices.SortFunc(memberIDs, compareIDs)
 		detail := map[string]any{"type": row.Type, "name": name, "division_id": row.DivisionID, "member_ids": nonNilIDs(memberIDs)}
 		if err := s.audit.LogTx(ctx, tx, &actor.ID, ActionConversationCreated, "conversation", row.ID.String(), detail); err != nil {
-			return err
+			return fmt.Errorf("audit conversation created: %w", err)
 		}
 		conv = Conversation{
 			ID:         row.ID,
@@ -297,38 +363,23 @@ func (s *Service) createChannel(ctx context.Context, actor contract.Actor, in Cr
 	return conv, nil
 }
 
-func requireChannelCreator(actor contract.Actor, convType string) error {
-	switch actor.Role {
-	case contract.RoleAdmin:
-		return nil
-	case contract.RoleHead:
-		if convType == TypeDivision && actor.DivisionID == nil {
-			return platform.ErrForbidden
+func channelDivision(actor contract.Actor, in CreateConversationInput) (*uuid.UUID, error) {
+	if in.Type == TypeCross {
+		if in.DivisionID != nil {
+			return nil, platform.Validation("Channel antar divisi tidak memakai division_id.")
 		}
-		return nil
-	default:
-		return platform.ErrForbidden
+		return nil, nil
 	}
-}
-
-func channelDivision(actor contract.Actor, users []store.GetUsersRow) (*uuid.UUID, error) {
 	if actor.Role == contract.RoleHead {
+		if actor.DivisionID == nil || (in.DivisionID != nil && *in.DivisionID != *actor.DivisionID) {
+			return nil, platform.ErrForbidden
+		}
 		return actor.DivisionID, nil
 	}
-	var divisionID *uuid.UUID
-	for _, u := range users {
-		if u.Role == contract.RoleAdmin || u.DivisionID == nil {
-			continue
-		}
-		if divisionID != nil && *divisionID != *u.DivisionID {
-			return nil, platform.Validation("Anggota channel divisi harus dari satu divisi.")
-		}
-		divisionID = u.DivisionID
+	if in.DivisionID == nil || *in.DivisionID == uuid.Nil {
+		return nil, platform.Validation("division_id wajib diisi.")
 	}
-	if divisionID == nil {
-		return nil, platform.Validation("Pilih minimal satu anggota dari divisi channel ini.")
-	}
-	return divisionID, nil
+	return in.DivisionID, nil
 }
 
 func canJoinDivisionChannel(u store.GetUsersRow, divisionID uuid.UUID) bool {
@@ -386,6 +437,7 @@ func cleanName(raw string) (string, error) {
 }
 
 func (s *Service) AddMember(ctx context.Context, actor contract.Actor, conversationID, userID uuid.UUID) error {
+	var changed bool
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
 		conv, err := s.authorizeManage(ctx, q, actor, conversationID)
@@ -410,10 +462,17 @@ func (s *Service) AddMember(ctx context.Context, actor contract.Actor, conversat
 		if n == 0 {
 			return nil
 		}
-		return s.audit.LogTx(ctx, tx, &actor.ID, ActionMemberAdded, "conversation", conversationID.String(), map[string]uuid.UUID{"user_id": userID})
+		changed = true
+		if err := s.audit.LogTx(ctx, tx, &actor.ID, ActionMemberAdded, "conversation", conversationID.String(), map[string]uuid.UUID{"user_id": userID}); err != nil {
+			return fmt.Errorf("audit member added: %w", err)
+		}
+		return nil
 	})
 	if err != nil {
 		return fmt.Errorf("add conversation member: %w", err)
+	}
+	if changed {
+		s.publishConversationUpdated(ctx, conversationID)
 	}
 	return nil
 }
@@ -431,11 +490,15 @@ func (s *Service) RemoveMember(ctx context.Context, actor contract.Actor, conver
 		if n == 0 {
 			return platform.ErrNotFound
 		}
-		return s.audit.LogTx(ctx, tx, &actor.ID, ActionMemberRemoved, "conversation", conversationID.String(), map[string]uuid.UUID{"user_id": userID})
+		if err := s.audit.LogTx(ctx, tx, &actor.ID, ActionMemberRemoved, "conversation", conversationID.String(), map[string]uuid.UUID{"user_id": userID}); err != nil {
+			return fmt.Errorf("audit member removed: %w", err)
+		}
+		return nil
 	})
 	if err != nil {
 		return fmt.Errorf("remove conversation member: %w", err)
 	}
+	s.publishConversationUpdated(ctx, conversationID, userID)
 	return nil
 }
 
@@ -600,7 +663,7 @@ func (s *Service) SendMessage(ctx context.Context, actor contract.Actor, convers
 	var created bool
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var err error
-		id, created, err = postMessage(ctx, s.q.WithTx(tx), contract.NewMessage{
+		id, created, err = s.postMessage(ctx, tx, contract.NewMessage{
 			ConversationID: conversationID,
 			SenderID:       actor.ID,
 			ClientMsgID:    in.ClientMsgID,
@@ -615,12 +678,9 @@ func (s *Service) SendMessage(ctx context.Context, actor contract.Actor, convers
 		msg, err := s.loadMessage(ctx, id)
 		return msg, false, err
 	}
-	msg, members, err := s.broadcast(ctx, id)
+	msg, err := s.broadcast(ctx, id)
 	if err != nil {
 		return Message{}, false, err
-	}
-	if err := s.notifyMentions(ctx, msg, members); err != nil {
-		slog.ErrorContext(ctx, "notify mentions", "message_id", id, "error", err)
 	}
 	return msg, true, nil
 }
@@ -635,7 +695,8 @@ func checkBody(body string) error {
 	return nil
 }
 
-func postMessage(ctx context.Context, q *store.Queries, m contract.NewMessage, replyTo *int64) (int64, bool, error) {
+func (s *Service) postMessage(ctx context.Context, tx pgx.Tx, m contract.NewMessage, replyTo *int64) (int64, bool, error) {
+	q := s.q.WithTx(tx)
 	if m.ClientMsgID == uuid.Nil {
 		return 0, false, platform.Validation("client_msg_id wajib diisi.")
 	}
@@ -682,7 +743,29 @@ func postMessage(ctx context.Context, q *store.Queries, m contract.NewMessage, r
 	if err != nil {
 		return 0, false, fmt.Errorf("insert message: %w", err)
 	}
+	if err := s.notifyMentionsTx(ctx, tx, q, m, id); err != nil {
+		return 0, false, err
+	}
 	return id, true, nil
+}
+
+func (s *Service) notifyMentionsTx(ctx context.Context, tx pgx.Tx, q *store.Queries, m contract.NewMessage, messageID int64) error {
+	if !mentionPattern.MatchString(m.Body) {
+		return nil
+	}
+	members, err := q.ListMemberIDs(ctx, m.ConversationID)
+	if err != nil {
+		return fmt.Errorf("list members for mentions: %w", err)
+	}
+	targets := mentionedMembers(m.Body, members, m.SenderID)
+	if len(targets) == 0 {
+		return nil
+	}
+	payload := mentionPayload{ConversationID: m.ConversationID, MessageID: messageID, SenderID: m.SenderID}
+	if err := s.notifier.NotifyTx(ctx, tx, targets, NotificationMention, payload); err != nil {
+		return fmt.Errorf("notify mention for message %d: %w", messageID, err)
+	}
+	return nil
 }
 
 func (s *Service) loadMessage(ctx context.Context, id int64) (Message, error) {
@@ -700,29 +783,17 @@ func (s *Service) loadMessage(ctx context.Context, id int64) (Message, error) {
 	return msgs[0], nil
 }
 
-func (s *Service) broadcast(ctx context.Context, id int64) (Message, []uuid.UUID, error) {
+func (s *Service) broadcast(ctx context.Context, id int64) (Message, error) {
 	msg, err := s.loadMessage(ctx, id)
 	if err != nil {
-		return Message{}, nil, fmt.Errorf("announce message %d: %w", id, err)
+		return Message{}, fmt.Errorf("announce message %d: %w", id, err)
 	}
 	members, err := s.q.ListMemberIDs(ctx, msg.ConversationID)
 	if err != nil {
-		return Message{}, nil, fmt.Errorf("announce message %d: list members: %w", id, err)
+		return Message{}, fmt.Errorf("announce message %d: list members: %w", id, err)
 	}
 	s.publisher.ToUsers(ctx, members, EventMessageNew, msg)
-	return msg, members, nil
-}
-
-func (s *Service) notifyMentions(ctx context.Context, msg Message, members []uuid.UUID) error {
-	targets := mentionedMembers(msg.Body, members, msg.SenderID)
-	if len(targets) == 0 {
-		return nil
-	}
-	payload := mentionPayload{ConversationID: msg.ConversationID, MessageID: msg.ID, SenderID: msg.SenderID}
-	if err := s.notifier.Notify(ctx, targets, NotificationMention, payload); err != nil {
-		return fmt.Errorf("notify mention for message %d: %w", msg.ID, err)
-	}
-	return nil
+	return msg, nil
 }
 
 func mentionedMembers(body string, members []uuid.UUID, senderID uuid.UUID) []uuid.UUID {
@@ -853,7 +924,7 @@ func (s *Service) PostMessage(ctx context.Context, tx pgx.Tx, m contract.NewMess
 	if err := checkBody(m.Body); err != nil {
 		return 0, false, err
 	}
-	id, created, err := postMessage(ctx, s.q.WithTx(tx), m, nil)
+	id, created, err := s.postMessage(ctx, tx, m, nil)
 	if err != nil {
 		return 0, false, fmt.Errorf("post message: %w", err)
 	}
@@ -861,11 +932,8 @@ func (s *Service) PostMessage(ctx context.Context, tx pgx.Tx, m contract.NewMess
 }
 
 func (s *Service) Announce(ctx context.Context, messageID int64) error {
-	msg, members, err := s.broadcast(ctx, messageID)
-	if err != nil {
-		return err
-	}
-	return s.notifyMentions(ctx, msg, members)
+	_, err := s.broadcast(ctx, messageID)
+	return err
 }
 
 func (s *Service) EnsureChannel(ctx context.Context, tx pgx.Tx, divisionID uuid.UUID, name string) error {

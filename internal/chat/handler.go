@@ -70,7 +70,7 @@ func (h *Handler) listConversations(w http.ResponseWriter, r *http.Request) {
 		platform.WriteError(w, r, platform.ErrUnauthenticated)
 		return
 	}
-	items, err := h.svc.ListConversations(r.Context(), actor)
+	items, err := h.svc.ListConversations(r.Context(), actor, r.URL.Query().Get("scope"))
 	if err != nil {
 		platform.WriteError(w, r, err)
 		return

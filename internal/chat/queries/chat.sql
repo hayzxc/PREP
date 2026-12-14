@@ -190,3 +190,16 @@ returning last_read_message_id;
 select last_read_message_id
 from conversation_members
 where conversation_id = $1 and user_id = $2;
+
+-- name: ListAllChannels :many
+select id, type, name, division_id, is_default, created_at
+from conversations
+where type <> 'dm'
+order by is_default desc, name, created_at, id;
+
+-- name: ListMembersOfAllChannels :many
+select m.conversation_id, m.user_id
+from conversation_members m
+join conversations c on c.id = m.conversation_id
+where c.type <> 'dm'
+order by m.conversation_id, m.user_id;

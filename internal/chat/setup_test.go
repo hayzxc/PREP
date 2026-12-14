@@ -33,6 +33,7 @@ type notifyCall struct {
 	userIDs []uuid.UUID
 	kind    string
 	payload map[string]any
+	inTx    bool
 }
 
 type fakeNotifier struct {
@@ -40,18 +41,36 @@ type fakeNotifier struct {
 	calls []notifyCall
 }
 
-func (n *fakeNotifier) Notify(_ context.Context, userIDs []uuid.UUID, kind string, payload any) error {
+func (n *fakeNotifier) record(userIDs []uuid.UUID, kind string, payload any, inTx bool) ([]byte, error) {
 	raw, err := json.Marshal(payload)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	var decoded map[string]any
 	if err := json.Unmarshal(raw, &decoded); err != nil {
-		return err
+		return nil, err
 	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	n.calls = append(n.calls, notifyCall{userIDs: append([]uuid.UUID(nil), userIDs...), kind: kind, payload: decoded})
+	n.calls = append(n.calls, notifyCall{userIDs: append([]uuid.UUID(nil), userIDs...), kind: kind, payload: decoded, inTx: inTx})
+	return raw, nil
+}
+
+func (n *fakeNotifier) Notify(_ context.Context, userIDs []uuid.UUID, kind string, payload any) error {
+	_, err := n.record(userIDs, kind, payload, false)
+	return err
+}
+
+func (n *fakeNotifier) NotifyTx(ctx context.Context, tx pgx.Tx, userIDs []uuid.UUID, kind string, payload any) error {
+	raw, err := n.record(userIDs, kind, payload, tx != nil)
+	if err != nil {
+		return err
+	}
+	for _, id := range userIDs {
+		if _, err := tx.Exec(ctx, "insert into notifications (id, user_id, type, payload) values ($1, $2, $3, $4)", uuid.New(), id, kind, raw); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -133,12 +152,26 @@ func (e *env) isMember(t *testing.T, conversationID, userID uuid.UUID) bool {
 
 func (e *env) createChannel(t *testing.T, actor contract.Actor, convType, name string, members ...uuid.UUID) chat.Conversation {
 	t.Helper()
-	if members == nil {
-		members = []uuid.UUID{}
-	}
-	rec := e.do(t, actor, http.MethodPost, "/conversations", map[string]any{"type": convType, "name": name, "member_ids": members})
+	return e.createChannelWith(t, actor, map[string]any{"type": convType, "name": name, "member_ids": nonNil(members)})
+}
+
+func (e *env) createDivisionChannel(t *testing.T, actor contract.Actor, divisionID uuid.UUID, name string, members ...uuid.UUID) chat.Conversation {
+	t.Helper()
+	return e.createChannelWith(t, actor, map[string]any{"type": chat.TypeDivision, "division_id": divisionID, "name": name, "member_ids": nonNil(members)})
+}
+
+func (e *env) createChannelWith(t *testing.T, actor contract.Actor, body map[string]any) chat.Conversation {
+	t.Helper()
+	rec := e.do(t, actor, http.MethodPost, "/conversations", body)
 	apitest.RequireStatus(t, rec, http.StatusCreated)
 	return apitest.Decode[chat.Conversation](t, rec)
+}
+
+func nonNil(ids []uuid.UUID) []uuid.UUID {
+	if ids == nil {
+		return []uuid.UUID{}
+	}
+	return ids
 }
 
 func (e *env) dm(t *testing.T, a, b contract.Actor) chat.Conversation {
@@ -209,13 +242,19 @@ func decodeData[T any](t *testing.T, ev wsEvent) T {
 }
 
 type wsClient struct {
-	conn   *websocket.Conn
-	events chan wsEvent
+	conn        *websocket.Conn
+	closeStatus websocket.StatusCode
+	events      chan wsEvent
 }
 
 func (e *env) connect(t *testing.T, actor contract.Actor) *wsClient {
 	t.Helper()
-	conn, err := e.dial(t, actor, apitest.Origin)
+	return e.connectWith(t, e.cookies[actor.ID])
+}
+
+func (e *env) connectWith(t *testing.T, cookie *http.Cookie) *wsClient {
+	t.Helper()
+	conn, err := e.dial(t, cookie, apitest.Origin)
 	if err != nil {
 		t.Fatalf("dial websocket: %v", err)
 	}
@@ -226,6 +265,7 @@ func (e *env) connect(t *testing.T, actor contract.Actor) *wsClient {
 		for {
 			_, data, err := conn.Read(ctx)
 			if err != nil {
+				c.closeStatus = websocket.CloseStatus(err)
 				return
 			}
 			var ev wsEvent
@@ -243,11 +283,11 @@ func (e *env) connect(t *testing.T, actor contract.Actor) *wsClient {
 	return c
 }
 
-func (e *env) dial(t *testing.T, actor contract.Actor, origin string) (*websocket.Conn, error) {
+func (e *env) dial(t *testing.T, cookie *http.Cookie, origin string) (*websocket.Conn, error) {
 	t.Helper()
 	header := http.Header{}
 	header.Set("Origin", origin)
-	if cookie := e.cookies[actor.ID]; cookie != nil {
+	if cookie != nil {
 		header.Set("Cookie", cookie.Name+"="+cookie.Value)
 	}
 	url := "ws" + strings.TrimPrefix(e.server.URL, "http") + "/ws"
@@ -307,7 +347,7 @@ func (c *wsClient) until(t *testing.T, match func(wsEvent) bool) []wsEvent {
 	}
 }
 
-func (c *wsClient) waitClosed(t *testing.T) {
+func (c *wsClient) waitClosed(t *testing.T) websocket.StatusCode {
 	t.Helper()
 	timer := time.NewTimer(eventTimeout)
 	defer timer.Stop()
@@ -315,10 +355,11 @@ func (c *wsClient) waitClosed(t *testing.T) {
 		select {
 		case _, ok := <-c.events:
 			if !ok {
-				return
+				return c.closeStatus
 			}
 		case <-timer.C:
 			t.Fatal("websocket was not closed by the server")
+			return -1
 		}
 	}
 }

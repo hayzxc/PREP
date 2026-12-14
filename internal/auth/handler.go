@@ -5,16 +5,18 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"inventaris-kantor.local/internal/contract"
 	"inventaris-kantor.local/internal/platform"
 )
 
 type Handler struct {
 	svc        *Service
 	trustProxy bool
+	publisher  contract.Publisher
 }
 
-func NewHandler(svc *Service, trustProxy bool) *Handler {
-	return &Handler{svc: svc, trustProxy: trustProxy}
+func NewHandler(svc *Service, trustProxy bool, publisher contract.Publisher) *Handler {
+	return &Handler{svc: svc, trustProxy: trustProxy, publisher: publisher}
 }
 
 func (h *Handler) Routes(r chi.Router) {
@@ -55,6 +57,9 @@ func (h *Handler) logout(w http.ResponseWriter, r *http.Request) {
 	if err := h.svc.Logout(r.Context(), token); err != nil {
 		platform.WriteError(w, r, err)
 		return
+	}
+	if actor, ok := platform.ActorFrom(r.Context()); ok {
+		h.publisher.DisconnectSession(actor.SessionID)
 	}
 	platform.ClearSessionCookie(w)
 	w.WriteHeader(http.StatusNoContent)

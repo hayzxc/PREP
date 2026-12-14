@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
@@ -24,19 +25,39 @@ const (
 	wrongPhrase = "salah-sekali"
 )
 
+type sessionRecorder struct {
+	contract.StubPublisher
+	mu       sync.Mutex
+	sessions []uuid.UUID
+}
+
+func (p *sessionRecorder) DisconnectSession(id uuid.UUID) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.sessions = append(p.sessions, id)
+}
+
+func (p *sessionRecorder) disconnected() []uuid.UUID {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]uuid.UUID(nil), p.sessions...)
+}
+
 type env struct {
-	pool   *pgxpool.Pool
-	router http.Handler
+	pool      *pgxpool.Pool
+	router    http.Handler
+	publisher *sessionRecorder
 }
 
 func setup(t *testing.T) env {
 	t.Helper()
 	pool := testdb.New(t)
-	h := auth.NewHandler(auth.NewService(pool, audit.NewService(pool)), false)
+	publisher := &sessionRecorder{}
+	h := auth.NewHandler(auth.NewService(pool, audit.NewService(pool)), false, publisher)
 	r := chi.NewRouter()
 	r.Use(platform.RequireOrigin(apitest.Origin))
 	h.Routes(r)
-	return env{pool: pool, router: r}
+	return env{pool: pool, router: r, publisher: publisher}
 }
 
 func (e env) createUser(t *testing.T, email string, active bool) contract.Actor {
@@ -205,6 +226,27 @@ func TestLogout_RevokesSession(t *testing.T) {
 		t.Fatalf("logout did not clear cookie: %+v", cleared)
 	}
 	apitest.RequireError(t, apitest.Do(t, e.router, http.MethodGet, "/me", nil, cookie), http.StatusUnauthorized, "unauthenticated")
+}
+
+func TestLogout_DisconnectsOnlyThatSession(t *testing.T) {
+	e := setup(t)
+	e.createUser(t, "dua-perangkat@kantor.test", true)
+	creds := map[string]string{"email": "dua-perangkat@kantor.test", "password": goodPhrase}
+	first := apitest.CookieFrom(t, apitest.Do(t, e.router, http.MethodPost, "/auth/login", creds), platform.SessionCookieName)
+	second := apitest.CookieFrom(t, apitest.Do(t, e.router, http.MethodPost, "/auth/login", creds), platform.SessionCookieName)
+
+	var firstID uuid.UUID
+	if err := e.pool.QueryRow(t.Context(), "select id from sessions where token_hash = $1", platform.HashSessionToken(first.Value)).Scan(&firstID); err != nil {
+		t.Fatalf("lookup session: %v", err)
+	}
+
+	apitest.RequireStatus(t, apitest.Do(t, e.router, http.MethodPost, "/auth/logout", nil, first), http.StatusNoContent)
+
+	got := e.publisher.disconnected()
+	if len(got) != 1 || got[0] != firstID {
+		t.Fatalf("disconnected sessions = %v, want [%s]", got, firstID)
+	}
+	apitest.RequireStatus(t, apitest.Do(t, e.router, http.MethodGet, "/me", nil, second), http.StatusOK)
 }
 
 func TestMe_RequiresSession(t *testing.T) {

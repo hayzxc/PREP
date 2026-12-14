@@ -153,7 +153,7 @@ func (s *Service) ResolveSession(ctx context.Context, tokenHash []byte) (contrac
 	if err != nil {
 		return contract.Actor{}, fmt.Errorf("get session actor: %w", err)
 	}
-	return contract.Actor{ID: row.ID, DivisionID: row.DivisionID, Role: row.Role}, nil
+	return contract.Actor{ID: row.ID, DivisionID: row.DivisionID, Role: row.Role, SessionID: row.SessionID}, nil
 }
 
 func (s *Service) Me(ctx context.Context, actor contract.Actor) (Profile, error) {

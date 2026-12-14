@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -414,17 +413,16 @@ func (s *Service) Create(ctx context.Context, actor contract.Actor, in CreateInp
 				return fmt.Errorf("insert history: %w", err)
 			}
 		}
+		if err := s.notifier.NotifyTx(ctx, tx, assignees, EventAssigned, assignedEvent{TaskID: row.ID}); err != nil {
+			return fmt.Errorf("notify assignees: %w", err)
+		}
 		return nil
 	})
 	if err != nil {
 		return Task{}, fmt.Errorf("create task: %w", err)
 	}
 
-	event := assignedEvent{TaskID: row.ID}
-	s.publisher.ToUsers(ctx, assignees, EventAssigned, event)
-	if err := s.notifier.Notify(ctx, assignees, EventAssigned, event); err != nil {
-		slog.ErrorContext(ctx, "notify task assigned", "task_id", row.ID, "error", err)
-	}
+	s.publisher.ToUsers(ctx, assignees, EventAssigned, assignedEvent{TaskID: row.ID})
 
 	tasks, err := s.withAssignees(ctx, s.q, actor, []store.Task{row})
 	if err != nil {
@@ -550,7 +548,8 @@ func (s *Service) UpdateStatus(ctx context.Context, actor contract.Actor, taskID
 		return Assignee{}, err
 	}
 
-	var heads []uuid.UUID
+	event := updatedEvent{TaskID: taskID, UserID: assigneeID, Status: in.Status}
+	var audience []uuid.UUID
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
 		t, err := q.GetTaskForShare(ctx, taskID)
@@ -588,9 +587,19 @@ func (s *Service) UpdateStatus(ctx context.Context, actor contract.Actor, taskID
 		if err != nil {
 			return fmt.Errorf("insert history: %w", err)
 		}
-		heads, err = q.ListDivisionHeads(ctx, &t.DivisionID)
+		heads, err := q.ListDivisionHeads(ctx, &t.DivisionID)
 		if err != nil {
 			return fmt.Errorf("list division heads: %w", err)
+		}
+		audience = uniqueIDs(append([]uuid.UUID{assigneeID}, heads...))
+		others := make([]uuid.UUID, 0, len(audience))
+		for _, id := range audience {
+			if id != actor.ID {
+				others = append(others, id)
+			}
+		}
+		if err := s.notifier.NotifyTx(ctx, tx, others, EventUpdated, event); err != nil {
+			return fmt.Errorf("notify task parties: %w", err)
 		}
 		return nil
 	})
@@ -598,18 +607,7 @@ func (s *Service) UpdateStatus(ctx context.Context, actor contract.Actor, taskID
 		return Assignee{}, fmt.Errorf("update task status: %w", err)
 	}
 
-	event := updatedEvent{TaskID: taskID, UserID: assigneeID, Status: in.Status}
-	audience := uniqueIDs(append([]uuid.UUID{assigneeID}, heads...))
 	s.publisher.ToUsers(ctx, audience, EventUpdated, event)
-	others := make([]uuid.UUID, 0, len(audience))
-	for _, id := range audience {
-		if id != actor.ID {
-			others = append(others, id)
-		}
-	}
-	if err := s.notifier.Notify(ctx, others, EventUpdated, event); err != nil {
-		slog.ErrorContext(ctx, "notify task updated", "task_id", taskID, "user_id", assigneeID, "error", err)
-	}
 
 	rows, err := s.q.ListAssignees(ctx, []uuid.UUID{taskID})
 	if err != nil {

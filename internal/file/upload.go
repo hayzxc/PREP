@@ -338,7 +338,7 @@ func (u *Upload) persist(ctx context.Context, key string) (UploadResult, error) 
 		}
 		switch u.dest {
 		case toUsers:
-			err = u.sendToUsers(ctx, tx, q, f.ID, &result)
+			err = u.sendToUsers(ctx, tx, q, f, &result)
 		case toChannel:
 			err = u.postWithFile(ctx, tx, q, *u.req.ConversationID, f.ID, &result)
 		case toTask:
@@ -359,9 +359,9 @@ func (u *Upload) persist(ctx context.Context, key string) (UploadResult, error) 
 	return result, nil
 }
 
-func (u *Upload) sendToUsers(ctx context.Context, tx pgx.Tx, q *store.Queries, fileID uuid.UUID, result *UploadResult) error {
+func (u *Upload) sendToUsers(ctx context.Context, tx pgx.Tx, q *store.Queries, f store.File, result *UploadResult) error {
 	for _, userID := range u.req.RecipientIDs {
-		if err := q.InsertFileRecipient(ctx, store.InsertFileRecipientParams{FileID: fileID, UserID: userID}); err != nil {
+		if err := q.InsertFileRecipient(ctx, store.InsertFileRecipientParams{FileID: f.ID, UserID: userID}); err != nil {
 			return fmt.Errorf("insert file recipient: %w", err)
 		}
 	}
@@ -370,11 +370,18 @@ func (u *Upload) sendToUsers(ctx context.Context, tx pgx.Tx, q *store.Queries, f
 		if err != nil {
 			return fmt.Errorf("ensure dm: %w", err)
 		}
-		if err := u.postWithFile(ctx, tx, q, conversationID, fileID, result); err != nil {
+		if err := u.postWithFile(ctx, tx, q, conversationID, f.ID, result); err != nil {
 			return err
 		}
 	}
+	if err := u.svc.deps.Notifier.NotifyTx(ctx, tx, u.req.RecipientIDs, EventFileReceived, receivedEvent(u.actor.ID, f)); err != nil {
+		return fmt.Errorf("notify recipients: %w", err)
+	}
 	return nil
+}
+
+func receivedEvent(senderID uuid.UUID, f store.File) fileEvent {
+	return fileEvent{FileID: f.ID, SenderID: senderID, OriginalName: f.OriginalName}
 }
 
 func (u *Upload) postWithFile(ctx context.Context, tx pgx.Tx, q *store.Queries, conversationID, fileID uuid.UUID, result *UploadResult) error {
@@ -438,7 +445,4 @@ func (u *Upload) announce(ctx context.Context, result UploadResult) {
 	}
 	event := fileEvent{FileID: result.File.ID, SenderID: u.actor.ID, OriginalName: result.File.OriginalName}
 	s.deps.Publisher.ToUsers(ctx, u.req.RecipientIDs, EventFileReceived, event)
-	if err := s.deps.Notifier.Notify(ctx, u.req.RecipientIDs, EventFileReceived, event); err != nil {
-		slog.ErrorContext(ctx, "notify file received", "file_id", result.File.ID, "error", err)
-	}
 }

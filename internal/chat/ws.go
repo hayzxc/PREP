@@ -41,7 +41,7 @@ func (h *Handler) serveWS(w http.ResponseWriter, r *http.Request) {
 	// Registering before the handshake completes guarantees that every broadcast made
 	// after the client sees the upgrade reaches it, so a client that reconnects and then
 	// fetches "after" cannot fall into a gap between the two.
-	c, online := h.hub.register(ctx, actor.ID)
+	c, online := h.hub.register(ctx, actor.ID, actor.SessionID)
 	defer h.hub.unregister(ctx, c)
 
 	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{OriginPatterns: h.originPatterns})

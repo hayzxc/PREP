@@ -95,13 +95,25 @@ func TestCreateChannel_DivisionRules(t *testing.T) {
 	if byHead.DivisionID == nil || *byHead.DivisionID != div || byHead.IsDefault || byHead.Name == nil || *byHead.Name != "Proyek A" {
 		t.Fatalf("head channel = %+v", byHead)
 	}
-	if !slices.Equal(byHead.MemberIDs, []uuid.UUID{staff.ID}) {
-		t.Fatalf("head channel members = %v, want only the chosen staff", byHead.MemberIDs)
+	if !slices.Contains(byHead.MemberIDs, staff.ID) || !slices.Contains(byHead.MemberIDs, head.ID) || len(byHead.MemberIDs) != 2 {
+		t.Fatalf("head channel members = %v, want the chosen staff plus the creating head", byHead.MemberIDs)
+	}
+	if !e.isMember(t, byHead.ID, head.ID) {
+		t.Fatal("creating head is not stored as member")
 	}
 
-	byAdmin := e.createChannel(t, admin, chat.TypeDivision, "Audit Keuangan", otherStaff.ID)
+	explicit := e.createDivisionChannel(t, head, div, "Eksplisit")
+	if explicit.DivisionID == nil || *explicit.DivisionID != div || !slices.Equal(explicit.MemberIDs, []uuid.UUID{head.ID}) {
+		t.Fatalf("head channel with own division_id = %+v", explicit)
+	}
+
+	byAdmin := e.createDivisionChannel(t, admin, other, "Audit Keuangan", otherStaff.ID)
 	if byAdmin.DivisionID == nil || *byAdmin.DivisionID != other || slices.Contains(byAdmin.MemberIDs, admin.ID) {
 		t.Fatalf("admin channel = %+v; admin must not join automatically", byAdmin)
+	}
+	emptyByAdmin := e.createDivisionChannel(t, admin, div, "Kosong")
+	if emptyByAdmin.DivisionID == nil || *emptyByAdmin.DivisionID != div || len(emptyByAdmin.MemberIDs) != 0 {
+		t.Fatalf("empty admin channel = %+v", emptyByAdmin)
 	}
 
 	withAdmin := e.createChannel(t, head, chat.TypeDivision, "Dengan Admin", staff.ID, admin.ID)
@@ -110,27 +122,35 @@ func TestCreateChannel_DivisionRules(t *testing.T) {
 	}
 
 	rejected := []struct {
-		actor contract.Actor
-		body  map[string]any
+		actor  contract.Actor
+		body   map[string]any
+		status int
 	}{
-		{head, map[string]any{"type": "division", "name": "Campur", "member_ids": []uuid.UUID{otherStaff.ID}}},
-		{admin, map[string]any{"type": "division", "name": "Campur", "member_ids": []uuid.UUID{staff.ID, otherStaff.ID}}},
-		{admin, map[string]any{"type": "division", "name": "Kosong", "member_ids": []uuid.UUID{}}},
-		{head, map[string]any{"type": "division", "name": "  ", "member_ids": []uuid.UUID{staff.ID}}},
-		{head, map[string]any{"type": "division", "member_ids": []uuid.UUID{staff.ID}}},
-		{head, map[string]any{"type": "division", "name": strings.Repeat("n", 101)}},
-		{head, map[string]any{"type": "division", "name": "Hantu", "member_ids": []uuid.UUID{uuid.New()}}},
-		{head, map[string]any{"type": "division", "name": "DM", "user_id": staff.ID}},
+		{head, map[string]any{"type": "division", "division_id": other, "name": "Lain", "member_ids": []uuid.UUID{}}, http.StatusForbidden},
+		{head, map[string]any{"type": "division", "name": "Campur", "member_ids": []uuid.UUID{otherStaff.ID}}, http.StatusBadRequest},
+		{admin, map[string]any{"type": "division", "name": "Tanpa Divisi", "member_ids": []uuid.UUID{staff.ID}}, http.StatusBadRequest},
+		{admin, map[string]any{"type": "division", "division_id": uuid.New(), "name": "Divisi Hantu"}, http.StatusBadRequest},
+		{admin, map[string]any{"type": "division", "division_id": div, "name": "Campur", "member_ids": []uuid.UUID{staff.ID, otherStaff.ID}}, http.StatusBadRequest},
+		{admin, map[string]any{"type": "cross", "division_id": div, "name": "Lintas"}, http.StatusBadRequest},
+		{head, map[string]any{"type": "division", "name": "  ", "member_ids": []uuid.UUID{staff.ID}}, http.StatusBadRequest},
+		{head, map[string]any{"type": "division", "member_ids": []uuid.UUID{staff.ID}}, http.StatusBadRequest},
+		{head, map[string]any{"type": "division", "name": strings.Repeat("n", 101)}, http.StatusBadRequest},
+		{head, map[string]any{"type": "division", "name": "Hantu", "member_ids": []uuid.UUID{uuid.New()}}, http.StatusBadRequest},
+		{head, map[string]any{"type": "division", "name": "DM", "user_id": staff.ID}, http.StatusBadRequest},
+		{head, map[string]any{"type": "dm", "user_id": staff.ID, "division_id": div}, http.StatusBadRequest},
 	}
 	for i, rq := range rejected {
 		rec := e.do(t, rq.actor, http.MethodPost, "/conversations", rq.body)
-		if rec.Code != http.StatusBadRequest {
-			t.Fatalf("case %d: status = %d, want 400; body = %s", i, rec.Code, rec.Body.String())
+		if rec.Code != rq.status {
+			t.Fatalf("case %d: status = %d, want %d; body = %s", i, rec.Code, rq.status, rec.Body.String())
 		}
 	}
 
-	if n := testdb.Count(t, e.pool, "select count(*) from audit_logs where action = $1", chat.ActionConversationCreated); n != 3 {
-		t.Fatalf("conversation.created audit entries = %d, want 3", n)
+	if n := testdb.Count(t, e.pool, "select count(*) from audit_logs where action = $1", chat.ActionConversationCreated); n != 5 {
+		t.Fatalf("conversation.created audit entries = %d, want 5", n)
+	}
+	if n := testdb.Count(t, e.pool, "select count(*) from conversations where not is_default"); n != 5 {
+		t.Fatalf("channels = %d, want 5", n)
 	}
 }
 
@@ -165,7 +185,7 @@ func TestManageMembers_AdminAndHeadOfDivision(t *testing.T) {
 	staff2 := e.user(t, contract.RoleStaff, &div)
 	otherStaff := e.user(t, contract.RoleStaff, &other)
 
-	channel := e.createChannel(t, admin, chat.TypeDivision, "Proyek", staff.ID)
+	channel := e.createDivisionChannel(t, admin, div, "Proyek", staff.ID)
 	path := func(u contract.Actor) string {
 		return "/conversations/" + channel.ID.String() + "/members/" + u.ID.String()
 	}

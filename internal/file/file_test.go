@@ -57,6 +57,13 @@ func TestFILE01_SendToThreeUsersCreatesOneFileAndThreeDMs(t *testing.T) {
 	}
 	requireEvent(t, e.publisher.all(), recipients, res.File.ID, e.staff.ID)
 	requireEvent(t, e.notifier.all(), recipients, res.File.ID, e.staff.ID)
+	if n := e.count(t, "select count(*) from notifications where type = $1 and payload->>'file_id' = $2 and user_id = any($3)",
+		file.EventFileReceived, res.File.ID.String(), recipients); n != 3 {
+		t.Fatalf("notifications = %d, want 3", n)
+	}
+	if n := e.notifier.nonTxCalls(); n != 0 {
+		t.Fatalf("Notify outside transaction called %d times", n)
+	}
 	if res.File.MimeType == "" || res.File.SizeBytes != int64(len("isi laporan bulanan")) || res.File.OriginalName != "laporan.txt" {
 		t.Fatalf("file info = %+v", res.File)
 	}
@@ -548,6 +555,9 @@ func TestDownload_HeadersAndSafeFileName(t *testing.T) {
 	dl := e.do(t, recipient, http.MethodGet, e.downloadPath(res.File.ID))
 	apitest.RequireStatus(t, dl, http.StatusOK)
 	h := dl.Header()
+	if got := h.Get("Content-Security-Policy"); got != "default-src 'none'; sandbox" {
+		t.Fatalf("Content-Security-Policy = %q", got)
+	}
 	if got := h.Get("X-Content-Type-Options"); got != "nosniff" {
 		t.Fatalf("X-Content-Type-Options = %q", got)
 	}
@@ -571,4 +581,69 @@ func TestContentDisposition_StripsControlCharacters(t *testing.T) {
 	if strings.ContainsAny(got, "\r\n\x00") {
 		t.Fatalf("header contains control characters: %q", got)
 	}
+}
+
+func TestUpload_ChannelAndTaskDoNotNotify(t *testing.T) {
+	e := setup(t, options{})
+	member := e.newStaff(t)
+	channel := e.createChannel(t, e.staff, member)
+	task := e.createTask(t, map[uuid.UUID]string{e.staff.ID: "in_progress"})
+	apitest.RequireStatus(t, e.upload(t, e.staff, []field{{"conversation_id", channel.String()}, {"client_msg_id", uuid.NewString()}}, "a.txt", []byte("a")), http.StatusCreated)
+	apitest.RequireStatus(t, e.upload(t, e.staff, []field{{"task_id", task.String()}}, "b.txt", []byte("b")), http.StatusCreated)
+	if len(e.publisher.all()) != 0 || len(e.notifier.all()) != 0 || e.count(t, "select count(*) from notifications") != 0 {
+		t.Fatalf("file.received must only go to direct recipients")
+	}
+}
+
+func TestUpload_NotifyFailureRollsBack(t *testing.T) {
+	e := setup(t, options{})
+	recipient := e.newStaff(t)
+	e.notifier.fail.Store(true)
+	rec := e.upload(t, e.staff, []field{{"recipient_ids", recipient.ID.String()}, {"client_msg_id", uuid.NewString()}}, "a.txt", []byte("isi"))
+	apitest.RequireError(t, rec, http.StatusInternalServerError, "internal_error")
+
+	for _, table := range []string{"files", "file_recipients", "messages", "message_files", "conversations", "notifications"} {
+		if n := e.count(t, "select count(*) from "+table); n != 0 {
+			t.Fatalf("%s = %d, want 0", table, n)
+		}
+	}
+	puts, deletes := e.storage.putKeys(), e.storage.deleteKeys()
+	if len(puts) != 1 || !slices.Equal(puts, deletes) {
+		t.Fatalf("puts = %v, deletes = %v; want stored object deleted", puts, deletes)
+	}
+	if _, err := e.storage.Get(t.Context(), puts[0]); !errors.Is(err, file.ErrObjectNotFound) {
+		t.Fatalf("object still stored: %v", err)
+	}
+	if len(e.publisher.all()) != 0 || len(e.messenger.announcedIDs()) != 0 {
+		t.Fatalf("failed upload must not emit events")
+	}
+	e.requireTempDirEmpty(t)
+}
+
+func TestRevoke_AuditFailureRollsBack(t *testing.T) {
+	e := setup(t, options{})
+	a, b := e.newStaff(t), e.newStaff(t)
+	res := e.sendToUsers(t, e.staff, a, b)
+	fileURL := "/files/" + res.File.ID.String()
+	e.auditor.fail.Store(true)
+
+	apitest.RequireError(t, e.do(t, e.staff, http.MethodDelete, fileURL+"/recipients/"+a.ID.String()), http.StatusInternalServerError, "internal_error")
+	apitest.RequireError(t, e.do(t, e.staff, http.MethodDelete, fileURL), http.StatusInternalServerError, "internal_error")
+
+	if n := e.count(t, "select count(*) from file_recipients where revoked_at is not null"); n != 0 {
+		t.Fatalf("recipient revocation persisted without audit")
+	}
+	if n := e.count(t, "select count(*) from files where revoked_at is not null"); n != 0 {
+		t.Fatalf("file revocation persisted without audit")
+	}
+	if n := e.count(t, "select count(*) from audit_logs"); n != 0 {
+		t.Fatalf("audit_logs = %d, want 0", n)
+	}
+	for _, r := range []contract.Actor{a, b} {
+		apitest.RequireStatus(t, e.do(t, r, http.MethodGet, e.downloadPath(res.File.ID)), http.StatusOK)
+	}
+
+	e.auditor.fail.Store(false)
+	apitest.RequireStatus(t, e.do(t, e.staff, http.MethodDelete, fileURL+"/recipients/"+a.ID.String()), http.StatusNoContent)
+	apitest.RequireError(t, e.do(t, a, http.MethodGet, e.downloadPath(res.File.ID)), http.StatusNotFound, "not_found")
 }

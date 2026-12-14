@@ -47,6 +47,17 @@ func knownKind(kind string) bool {
 }
 
 func (s *Service) Notify(ctx context.Context, userIDs []uuid.UUID, kind string, payload any) error {
+	return insert(ctx, s.q, userIDs, kind, payload)
+}
+
+func (s *Service) NotifyTx(ctx context.Context, tx pgx.Tx, userIDs []uuid.UUID, kind string, payload any) error {
+	if tx == nil {
+		return fmt.Errorf("notify %s: transaction is required", kind)
+	}
+	return insert(ctx, s.q.WithTx(tx), userIDs, kind, payload)
+}
+
+func insert(ctx context.Context, q *store.Queries, userIDs []uuid.UUID, kind string, payload any) error {
 	if !knownKind(kind) {
 		return fmt.Errorf("notify: unknown kind %q", kind)
 	}
@@ -68,7 +79,7 @@ func (s *Service) Notify(ctx context.Context, userIDs []uuid.UUID, kind string, 
 	for i := range ids {
 		ids[i] = uuid.New()
 	}
-	err = s.q.InsertNotifications(ctx, store.InsertNotificationsParams{
+	err = q.InsertNotifications(ctx, store.InsertNotificationsParams{
 		Ids:     ids,
 		UserIds: recipients,
 		Type:    kind,

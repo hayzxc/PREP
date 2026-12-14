@@ -81,7 +81,7 @@ func (q *Queries) GetProfile(ctx context.Context, id uuid.UUID) (GetProfileRow, 
 }
 
 const getSessionActor = `-- name: GetSessionActor :one
-select u.id, u.division_id, u.role
+select s.id as session_id, u.id, u.division_id, u.role
 from sessions s
 join users u on u.id = s.user_id
 where s.token_hash = $1
@@ -91,6 +91,7 @@ where s.token_hash = $1
 `
 
 type GetSessionActorRow struct {
+	SessionID  uuid.UUID
 	ID         uuid.UUID
 	DivisionID *uuid.UUID
 	Role       string
@@ -99,7 +100,12 @@ type GetSessionActorRow struct {
 func (q *Queries) GetSessionActor(ctx context.Context, tokenHash []byte) (GetSessionActorRow, error) {
 	row := q.db.QueryRow(ctx, getSessionActor, tokenHash)
 	var i GetSessionActorRow
-	err := row.Scan(&i.ID, &i.DivisionID, &i.Role)
+	err := row.Scan(
+		&i.SessionID,
+		&i.ID,
+		&i.DivisionID,
+		&i.Role,
+	)
 	return i, err
 }
 

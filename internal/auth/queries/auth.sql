@@ -8,7 +8,7 @@ insert into sessions (id, user_id, token_hash, expires_at)
 values ($1, $2, $3, $4);
 
 -- name: GetSessionActor :one
-select u.id, u.division_id, u.role
+select s.id as session_id, u.id, u.division_id, u.role
 from sessions s
 join users u on u.id = s.user_id
 where s.token_hash = $1

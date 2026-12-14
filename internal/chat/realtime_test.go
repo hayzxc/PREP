@@ -12,11 +12,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/coder/websocket"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"inventaris-kantor.local/internal/chat"
 	"inventaris-kantor.local/internal/contract"
+	"inventaris-kantor.local/internal/platform/apitest"
 	"inventaris-kantor.local/internal/platform/testdb"
 )
 
@@ -178,6 +180,12 @@ func TestMention_NotifiesOnlyOtherMembers(t *testing.T) {
 	if call.kind != chat.NotificationMention || !slices.Equal(call.userIDs, []uuid.UUID{b.ID}) {
 		t.Fatalf("notify = %s %v, want mention to %s", call.kind, call.userIDs, b.ID)
 	}
+	if !call.inTx {
+		t.Fatal("mention must be stored with NotifyTx inside the message transaction")
+	}
+	if n := testdb.Count(t, e.pool, "select count(*) from notifications where type = 'mention' and user_id = $1", b.ID); n != 1 {
+		t.Fatalf("mention notifications for b = %d, want 1", n)
+	}
 	want := map[string]any{"conversation_id": conv.ID.String(), "message_id": float64(m.ID), "sender_id": a.ID.String()}
 	for k, v := range want {
 		if call.payload[k] != v {
@@ -297,14 +305,17 @@ func TestPresenceAndDisconnect(t *testing.T) {
 	b2.next(t, isPresence(a.ID, true))
 
 	e.hub.Disconnect(b.ID)
-	b1.waitClosed(t)
-	b2.waitClosed(t)
+	for _, c := range []*wsClient{b1, b2} {
+		if status := c.waitClosed(t); status != websocket.StatusPolicyViolation {
+			t.Fatalf("close status = %d, want %d", status, websocket.StatusPolicyViolation)
+		}
+	}
 	aConn.next(t, isPresence(b.ID, false))
 
 	if _, err := e.pool.Exec(t.Context(), "update sessions set revoked_at = now() where user_id = $1", b.ID); err != nil {
 		t.Fatalf("revoke sessions: %v", err)
 	}
-	conn, err := e.dial(t, b, "https://app.test")
+	conn, err := e.dial(t, e.cookies[b.ID], apitest.Origin)
 	if err == nil {
 		closeTestConn(t, conn)
 		t.Fatal("websocket accepted a revoked session")
@@ -316,11 +327,11 @@ func TestWebSocket_RejectsForeignOriginAndMissingSession(t *testing.T) {
 	div := e.division(t, "Operasional")
 	a := e.user(t, contract.RoleStaff, &div)
 
-	if conn, err := e.dial(t, a, "https://evil.test"); err == nil {
+	if conn, err := e.dial(t, e.cookies[a.ID], "https://evil.test"); err == nil {
 		closeTestConn(t, conn)
 		t.Fatal("websocket accepted a foreign origin")
 	}
-	if conn, err := e.dial(t, contract.Actor{ID: uuid.New()}, "https://app.test"); err == nil {
+	if conn, err := e.dial(t, nil, apitest.Origin); err == nil {
 		closeTestConn(t, conn)
 		t.Fatal("websocket accepted a request without session")
 	}

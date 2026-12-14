@@ -382,6 +382,49 @@ func (q *Queries) IsMember(ctx context.Context, arg IsMemberParams) (bool, error
 	return exists, err
 }
 
+const listAllChannels = `-- name: ListAllChannels :many
+select id, type, name, division_id, is_default, created_at
+from conversations
+where type <> 'dm'
+order by is_default desc, name, created_at, id
+`
+
+type ListAllChannelsRow struct {
+	ID         uuid.UUID
+	Type       string
+	Name       *string
+	DivisionID *uuid.UUID
+	IsDefault  bool
+	CreatedAt  time.Time
+}
+
+func (q *Queries) ListAllChannels(ctx context.Context) ([]ListAllChannelsRow, error) {
+	rows, err := q.db.Query(ctx, listAllChannels)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAllChannelsRow
+	for rows.Next() {
+		var i ListAllChannelsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Type,
+			&i.Name,
+			&i.DivisionID,
+			&i.IsDefault,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listConversationsForUser = `-- name: ListConversationsForUser :many
 select
   c.id,
@@ -515,6 +558,39 @@ func (q *Queries) ListMemberIDs(ctx context.Context, conversationID uuid.UUID) (
 			return nil, err
 		}
 		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMembersOfAllChannels = `-- name: ListMembersOfAllChannels :many
+select m.conversation_id, m.user_id
+from conversation_members m
+join conversations c on c.id = m.conversation_id
+where c.type <> 'dm'
+order by m.conversation_id, m.user_id
+`
+
+type ListMembersOfAllChannelsRow struct {
+	ConversationID uuid.UUID
+	UserID         uuid.UUID
+}
+
+func (q *Queries) ListMembersOfAllChannels(ctx context.Context) ([]ListMembersOfAllChannelsRow, error) {
+	rows, err := q.db.Query(ctx, listMembersOfAllChannels)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListMembersOfAllChannelsRow
+	for rows.Next() {
+		var i ListMembersOfAllChannelsRow
+		if err := rows.Scan(&i.ConversationID, &i.UserID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

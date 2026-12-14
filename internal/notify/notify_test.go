@@ -2,6 +2,7 @@ package notify_test
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"inventaris-kantor.local/internal/audit"
@@ -230,5 +232,59 @@ func TestNotificationPayloadIsJSONObject(t *testing.T) {
 	}
 	if got.TaskID != taskID {
 		t.Fatalf("payload task_id = %s, want %s", got.TaskID, taskID)
+	}
+}
+
+func TestNotifyTx_FollowsTransaction(t *testing.T) {
+	e := setup(t)
+	ctx := t.Context()
+	payload := taskPayload{TaskID: uuid.New()}
+
+	rolledBack := errors.New("rollback")
+	err := pgx.BeginFunc(ctx, e.pool, func(tx pgx.Tx) error {
+		if err := e.svc.NotifyTx(ctx, tx, []uuid.UUID{e.alice.ID}, notify.KindTaskAssigned, payload); err != nil {
+			return err
+		}
+		return rolledBack
+	})
+	if !errors.Is(err, rolledBack) {
+		t.Fatalf("rolled back tx err = %v", err)
+	}
+	if n := testdb.Count(t, e.pool, "select count(*) from notifications"); n != 0 {
+		t.Fatalf("notifications after rollback = %d, want 0", n)
+	}
+
+	err = pgx.BeginFunc(ctx, e.pool, func(tx pgx.Tx) error {
+		return e.svc.NotifyTx(ctx, tx, []uuid.UUID{e.alice.ID, e.bob.ID, e.alice.ID}, notify.KindTaskAssigned, payload)
+	})
+	if err != nil {
+		t.Fatalf("committed tx: %v", err)
+	}
+	if n := testdb.Count(t, e.pool, "select count(*) from notifications where payload->>'task_id' = $1", payload.TaskID.String()); n != 2 {
+		t.Fatalf("notifications after commit = %d, want 2", n)
+	}
+}
+
+func TestNotifyTx_Rejected(t *testing.T) {
+	e := setup(t)
+	ctx := t.Context()
+	users := []uuid.UUID{e.alice.ID}
+	if err := e.svc.NotifyTx(ctx, nil, users, notify.KindTaskAssigned, taskPayload{}); err == nil {
+		t.Fatal("nil tx accepted")
+	}
+	err := pgx.BeginFunc(ctx, e.pool, func(tx pgx.Tx) error {
+		if err := e.svc.NotifyTx(ctx, tx, users, "unknown.kind", taskPayload{}); err == nil {
+			t.Error("unknown kind accepted")
+		}
+		if err := e.svc.NotifyTx(ctx, tx, users, notify.KindTaskAssigned, []int{1}); err == nil {
+			t.Error("non-object payload accepted")
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("tx: %v", err)
+	}
+	if n := testdb.Count(t, e.pool, "select count(*) from notifications"); n != 0 {
+		t.Fatalf("notifications = %d, want 0", n)
 	}
 }

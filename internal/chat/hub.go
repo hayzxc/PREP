@@ -12,10 +12,11 @@ import (
 )
 
 const (
-	EventMessageNew  = "message.new"
-	EventMessageRead = "message.read"
-	EventTyping      = "typing"
-	EventPresence    = "presence"
+	EventMessageNew          = "message.new"
+	EventMessageRead         = "message.read"
+	EventTyping              = "typing"
+	EventPresence            = "presence"
+	EventConversationUpdated = "conversation.updated"
 
 	clientBuffer = 64
 )
@@ -32,6 +33,7 @@ type presenceData struct {
 
 type client struct {
 	userID    uuid.UUID
+	sessionID uuid.UUID
 	send      chan []byte
 	done      chan struct{}
 	closeOnce sync.Once
@@ -84,6 +86,18 @@ func (h *Hub) Disconnect(userID uuid.UUID) {
 	}
 }
 
+func (h *Hub) DisconnectSession(sessionID uuid.UUID) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, set := range h.clients {
+		for c := range set {
+			if c.sessionID == sessionID {
+				c.close()
+			}
+		}
+	}
+}
+
 // A client that cannot keep up is closed instead of blocking the hub; it recovers
 // missed messages through the "after" query once it reconnects.
 func deliver(c *client, payload []byte) {
@@ -110,8 +124,8 @@ func (h *Hub) presenceLocked(ctx context.Context, userID uuid.UUID, online bool)
 	}
 }
 
-func (h *Hub) register(ctx context.Context, userID uuid.UUID) (*client, []uuid.UUID) {
-	c := &client{userID: userID, send: make(chan []byte, clientBuffer), done: make(chan struct{})}
+func (h *Hub) register(ctx context.Context, userID, sessionID uuid.UUID) (*client, []uuid.UUID) {
+	c := &client{userID: userID, sessionID: sessionID, send: make(chan []byte, clientBuffer), done: make(chan struct{})}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	online := make([]uuid.UUID, 0, len(h.clients))

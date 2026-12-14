@@ -134,15 +134,21 @@ func (s *Service) Revoke(ctx context.Context, actor contract.Actor, id uuid.UUID
 	if err != nil {
 		return err
 	}
-	n, err := s.q.RevokeFile(ctx, f.ID)
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		n, err := s.q.WithTx(tx).RevokeFile(ctx, f.ID)
+		if err != nil {
+			return fmt.Errorf("update file: %w", err)
+		}
+		if n == 0 {
+			return nil
+		}
+		if err := s.deps.Auditor.LogTx(ctx, tx, &actor.ID, ActionFileRevoked, "file", f.ID.String(), nil); err != nil {
+			return fmt.Errorf("audit: %w", err)
+		}
+		return nil
+	})
 	if err != nil {
 		return fmt.Errorf("revoke file: %w", err)
-	}
-	if n == 0 {
-		return nil
-	}
-	if err := s.deps.Auditor.Log(ctx, &actor.ID, ActionFileRevoked, "file", f.ID.String(), nil); err != nil {
-		return fmt.Errorf("audit file revoke: %w", err)
 	}
 	return nil
 }
@@ -159,16 +165,22 @@ func (s *Service) RevokeRecipient(ctx context.Context, actor contract.Actor, id,
 	if err != nil {
 		return fmt.Errorf("get file recipient: %w", err)
 	}
-	n, err := s.q.RevokeFileRecipient(ctx, store.RevokeFileRecipientParams{FileID: f.ID, UserID: userID})
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		n, err := s.q.WithTx(tx).RevokeFileRecipient(ctx, store.RevokeFileRecipientParams{FileID: f.ID, UserID: userID})
+		if err != nil {
+			return fmt.Errorf("update file recipient: %w", err)
+		}
+		if n == 0 {
+			return nil
+		}
+		detail := map[string]string{"user_id": userID.String()}
+		if err := s.deps.Auditor.LogTx(ctx, tx, &actor.ID, ActionFileRecipientRevoked, "file", f.ID.String(), detail); err != nil {
+			return fmt.Errorf("audit: %w", err)
+		}
+		return nil
+	})
 	if err != nil {
 		return fmt.Errorf("revoke file recipient: %w", err)
-	}
-	if n == 0 {
-		return nil
-	}
-	detail := map[string]string{"user_id": userID.String()}
-	if err := s.deps.Auditor.Log(ctx, &actor.ID, ActionFileRecipientRevoked, "file", f.ID.String(), detail); err != nil {
-		return fmt.Errorf("audit file recipient revoke: %w", err)
 	}
 	return nil
 }

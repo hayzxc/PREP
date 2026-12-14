@@ -12,6 +12,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -178,11 +179,33 @@ func (p *spyPublisher) all() []event {
 }
 
 type spyNotifier struct {
-	mu     sync.Mutex
-	events []event
+	fail    atomic.Bool
+	mu      sync.Mutex
+	events  []event
+	nonTxed int
 }
 
-func (n *spyNotifier) Notify(_ context.Context, userIDs []uuid.UUID, kind string, payload any) error {
+func (n *spyNotifier) Notify(context.Context, []uuid.UUID, string, any) error {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.nonTxed++
+	return errors.New("notify outside transaction")
+}
+
+func (n *spyNotifier) NotifyTx(ctx context.Context, tx pgx.Tx, userIDs []uuid.UUID, kind string, payload any) error {
+	if n.fail.Load() {
+		return errors.New("notify failed")
+	}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	for _, userID := range userIDs {
+		if _, err := tx.Exec(ctx, "insert into notifications (id, user_id, type, payload) values ($1, $2, $3, $4)",
+			uuid.New(), userID, kind, raw); err != nil {
+			return err
+		}
+	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	n.events = append(n.events, event{userIDs: userIDs, kind: kind, data: payload})
@@ -193,6 +216,28 @@ func (n *spyNotifier) all() []event {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	return append([]event(nil), n.events...)
+}
+
+func (n *spyNotifier) nonTxCalls() int {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.nonTxed
+}
+
+type spyAuditor struct {
+	inner *audit.Service
+	fail  atomic.Bool
+}
+
+func (a *spyAuditor) Log(context.Context, *uuid.UUID, string, string, string, any) error {
+	return errors.New("audit outside transaction")
+}
+
+func (a *spyAuditor) LogTx(ctx context.Context, tx pgx.Tx, actorID *uuid.UUID, action, targetType, targetID string, detail any) error {
+	if a.fail.Load() {
+		return errors.New("audit failed")
+	}
+	return a.inner.LogTx(ctx, tx, actorID, action, targetType, targetID, detail)
 }
 
 type spyStorage struct {
@@ -239,6 +284,7 @@ type env struct {
 	messenger *fakeMessenger
 	publisher *spyPublisher
 	notifier  *spyNotifier
+	auditor   *spyAuditor
 	tempDir   string
 	division  uuid.UUID
 	admin     contract.Actor
@@ -276,6 +322,7 @@ func setup(t *testing.T, opts options) *env {
 
 	auditSvc := audit.NewService(pool)
 	authSvc := auth.NewService(pool, auditSvc)
+	e.auditor = &spyAuditor{inner: auditSvc}
 	svc := file.NewService(pool, e.storage, file.NewClamAV(opts.clamAddr),
 		file.Config{MaxUploadBytes: opts.maxUploadBytes, TempDir: e.tempDir},
 		file.Deps{
@@ -283,7 +330,7 @@ func setup(t *testing.T, opts options) *env {
 			TaskAccess: dbTaskAccess{pool: pool},
 			Publisher:  e.publisher,
 			Notifier:   e.notifier,
-			Auditor:    auditSvc,
+			Auditor:    e.auditor,
 		})
 
 	r := chi.NewRouter()

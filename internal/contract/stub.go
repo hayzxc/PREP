@@ -16,6 +16,8 @@ func (StubPublisher) ToUsers(context.Context, []uuid.UUID, string, any) {}
 
 func (StubPublisher) Disconnect(uuid.UUID) {}
 
+func (StubPublisher) DisconnectSession(uuid.UUID) {}
+
 type StubMessenger struct{}
 
 func (StubMessenger) EnsureDM(context.Context, pgx.Tx, uuid.UUID, uuid.UUID) (uuid.UUID, error) {
@@ -50,6 +52,10 @@ func (StubNotifier) Notify(context.Context, []uuid.UUID, string, any) error {
 	return nil
 }
 
+func (StubNotifier) NotifyTx(context.Context, pgx.Tx, []uuid.UUID, string, any) error {
+	return nil
+}
+
 type StubTaskAccess struct{}
 
 func (StubTaskAccess) CanView(context.Context, uuid.UUID, uuid.UUID) (bool, error) {
@@ -59,6 +65,10 @@ func (StubTaskAccess) CanView(context.Context, uuid.UUID, uuid.UUID) (bool, erro
 type StubAuditor struct{}
 
 func (StubAuditor) Log(context.Context, *uuid.UUID, string, string, string, any) error {
+	return nil
+}
+
+func (StubAuditor) LogTx(context.Context, pgx.Tx, *uuid.UUID, string, string, string, any) error {
 	return nil
 }
 

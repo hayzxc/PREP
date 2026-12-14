@@ -919,3 +919,67 @@ func TestCanView(t *testing.T) {
 		})
 	}
 }
+
+var errNotifyFailed = errors.New("notify failed")
+
+type failingNotifier struct {
+	real *notify.Service
+}
+
+func (f failingNotifier) Notify(context.Context, []uuid.UUID, string, any) error {
+	return errNotifyFailed
+}
+
+func (f failingNotifier) NotifyTx(ctx context.Context, tx pgx.Tx, userIDs []uuid.UUID, kind string, payload any) error {
+	if err := f.real.NotifyTx(ctx, tx, userIDs, kind, payload); err != nil {
+		return err
+	}
+	return errNotifyFailed
+}
+
+var _ contract.Notifier = failingNotifier{}
+
+func TestCreateTask_NotifyFailureRollsBack(t *testing.T) {
+	e := setup(t)
+	pub := &fakePublisher{}
+	svc := task.NewService(e.pool, pub, failingNotifier{real: notify.NewService(e.pool)})
+
+	_, err := svc.Create(t.Context(), e.head, task.CreateInput{Title: "Gagal", AssigneeIDs: []uuid.UUID{e.staff.ID}})
+	if !errors.Is(err, errNotifyFailed) {
+		t.Fatalf("Create err = %v, want notify failure", err)
+	}
+	for _, table := range []string{"tasks", "task_assignees", "task_history", "notifications"} {
+		if n := testdb.Count(t, e.pool, "select count(*) from "+table); n != 0 {
+			t.Fatalf("%s rows = %d after failed notify, want 0", table, n)
+		}
+	}
+	if len(pub.byKind(task.EventAssigned)) != 0 {
+		t.Fatal("task.assigned published for rolled back task")
+	}
+}
+
+func TestUpdateStatus_NotifyFailureRollsBack(t *testing.T) {
+	e := setup(t)
+	tk := e.createTask(t, e.head, nil, e.staff)
+	pub := &fakePublisher{}
+	svc := task.NewService(e.pool, pub, failingNotifier{real: notify.NewService(e.pool)})
+	historyBefore := testdb.Count(t, e.pool, "select count(*) from task_history")
+	notificationsBefore := testdb.Count(t, e.pool, "select count(*) from notifications")
+
+	_, err := svc.UpdateStatus(t.Context(), e.staff, tk.ID, e.staff.ID, task.StatusInput{Status: task.StatusInProgress})
+	if !errors.Is(err, errNotifyFailed) {
+		t.Fatalf("UpdateStatus err = %v, want notify failure", err)
+	}
+	if got := e.statusOf(t, tk.ID, e.staff.ID); got != task.StatusAssigned {
+		t.Fatalf("status = %s after failed notify, want assigned", got)
+	}
+	if n := testdb.Count(t, e.pool, "select count(*) from task_history"); n != historyBefore {
+		t.Fatalf("history rows = %d, want %d", n, historyBefore)
+	}
+	if n := testdb.Count(t, e.pool, "select count(*) from notifications"); n != notificationsBefore {
+		t.Fatalf("notifications = %d, want %d", n, notificationsBefore)
+	}
+	if len(pub.byKind(task.EventUpdated)) != 0 {
+		t.Fatal("task.updated published for rolled back change")
+	}
+}
