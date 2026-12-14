@@ -34,20 +34,25 @@ select type
 from conversations
 where id = $1;
 
--- name: GetTaskAttachAccess :one
-select
-  exists (
-    select 1
-    from users u
-    where u.id = @user_id and u.role = 'head' and u.division_id = t.division_id and u.is_active
-  ) as is_head,
-  coalesce((
-    select ta.status
-    from task_assignees ta
-    where ta.task_id = t.id and ta.user_id = @user_id
-  ), '')::text as assignee_status
-from tasks t
-where t.id = @task_id;
+-- name: LockTaskDivision :one
+select division_id
+from tasks
+where id = $1
+for share;
+
+-- name: LockTaskAssignees :many
+select user_id, status
+from task_assignees
+where task_id = $1
+order by user_id
+for share;
+
+-- name: IsDivisionHead :one
+select exists (
+  select 1
+  from users
+  where id = @user_id and role = 'head' and division_id = @division_id and is_active
+) as is_head;
 
 -- name: HasRecipientOrChannelAccess :one
 select coalesce(exists (

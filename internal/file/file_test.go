@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode"
 
 	"github.com/google/uuid"
 
@@ -646,4 +647,112 @@ func TestRevoke_AuditFailureRollsBack(t *testing.T) {
 	e.auditor.fail.Store(false)
 	apitest.RequireStatus(t, e.do(t, e.staff, http.MethodDelete, fileURL+"/recipients/"+a.ID.String()), http.StatusNoContent)
 	apitest.RequireError(t, e.do(t, a, http.MethodGet, e.downloadPath(res.File.ID)), http.StatusNotFound, "not_found")
+}
+
+func TestUpload_FileNameStripsFormatCharacters(t *testing.T) {
+	e := setup(t, options{})
+	recipient := e.newStaff(t)
+	name := "laporan\u202Egpj.exe\u200B\uFEFF\u2066"
+	rec := e.upload(t, e.staff, []field{{"recipient_ids", recipient.ID.String()}, {"client_msg_id", uuid.NewString()}}, name, []byte("isi"))
+	apitest.RequireStatus(t, rec, http.StatusCreated)
+	res := apitest.Decode[uploadResponse](t, rec)
+	if res.File.OriginalName != "laporangpj.exe" {
+		t.Fatalf("original_name = %q, want %q", res.File.OriginalName, "laporangpj.exe")
+	}
+	for _, r := range res.File.OriginalName {
+		if unicode.Is(unicode.Cf, r) {
+			t.Fatalf("original_name still contains format character %U", r)
+		}
+	}
+	rec = e.upload(t, e.staff, []field{{"recipient_ids", recipient.ID.String()}, {"client_msg_id", uuid.NewString()}}, "\u202E\u200B", []byte("isi"))
+	apitest.RequireError(t, rec, http.StatusBadRequest, "validation_error")
+}
+
+func TestUpload_FinalTaskRejectsAttachments(t *testing.T) {
+	e := setup(t, options{maxUploadBytes: 1024})
+	done, cancelled := e.newStaff(t), e.newStaff(t)
+	task := e.createTask(t, map[uuid.UUID]string{done.ID: "done", cancelled.ID: "cancelled"})
+	for _, actor := range []contract.Actor{e.head, done, cancelled} {
+		rec := e.upload(t, actor, []field{{"task_id", task.String()}}, "lampiran.txt", []byte("lampiran"))
+		apitest.RequireError(t, rec, http.StatusForbidden, "forbidden")
+	}
+	rec := e.upload(t, e.head, []field{{"task_id", task.String()}}, "besar.bin", bytes.Repeat([]byte("a"), 4096))
+	apitest.RequireError(t, rec, http.StatusForbidden, "forbidden")
+	if n := e.count(t, "select count(*) from task_files"); n != 0 {
+		t.Fatalf("task_files = %d, want 0", n)
+	}
+	e.requireNothingStored(t)
+}
+
+func TestUpload_TaskPermissionRecheckedInTransaction(t *testing.T) {
+	e := setup(t, options{})
+	cases := map[string]struct {
+		actor  func(assignee contract.Actor) contract.Actor
+		change string
+	}{
+		"assignee finished during upload": {
+			actor:  func(a contract.Actor) contract.Actor { return a },
+			change: "update task_assignees set status = 'done' where task_id = $1 and user_id = $2",
+		},
+		"task became final during upload": {
+			actor:  func(contract.Actor) contract.Actor { return e.head },
+			change: "update task_assignees set status = 'cancelled' where task_id = $1 and user_id = $2",
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			assignee := e.newStaff(t)
+			task := e.createTask(t, map[uuid.UUID]string{assignee.ID: "in_progress"})
+			before := len(e.storage.putKeys())
+			e.storage.setBeforePut(func() {
+				if _, err := e.pool.Exec(context.WithoutCancel(t.Context()), tc.change, task, assignee.ID); err != nil {
+					t.Errorf("change task: %v", err)
+				}
+			})
+			t.Cleanup(func() { e.storage.setBeforePut(nil) })
+
+			rec := e.upload(t, tc.actor(assignee), []field{{"task_id", task.String()}}, "lampiran.txt", []byte("lampiran"))
+			apitest.RequireError(t, rec, http.StatusForbidden, "forbidden")
+
+			if n := e.count(t, "select count(*) from task_files where task_id = $1", task); n != 0 {
+				t.Fatalf("task_files = %d, want 0", n)
+			}
+			if n := e.count(t, "select count(*) from files"); n != 0 {
+				t.Fatalf("files = %d, want 0", n)
+			}
+			puts := e.storage.putKeys()[before:]
+			if len(puts) != 1 || !slices.Contains(e.storage.deleteKeys(), puts[0]) {
+				t.Fatalf("stored object %v not deleted", puts)
+			}
+			if _, err := e.storage.Get(t.Context(), puts[0]); !errors.Is(err, file.ErrObjectNotFound) {
+				t.Fatalf("object still stored: %v", err)
+			}
+			e.requireTempDirEmpty(t)
+		})
+	}
+}
+
+func TestDownload_CrossSiteRejected(t *testing.T) {
+	e := setup(t, options{})
+	recipient := e.newStaff(t)
+	res := e.sendToUsers(t, e.staff, recipient)
+	download := func(site string) *httptest.ResponseRecorder {
+		req := apitest.NewRequest(t, http.MethodGet, e.downloadPath(res.File.ID), nil, testdb.SessionCookie(t, e.pool, recipient.ID))
+		if site != "" {
+			req.Header.Set("Sec-Fetch-Site", site)
+		}
+		return apitest.Serve(t, e.router, req)
+	}
+
+	apitest.RequireError(t, download("cross-site"), http.StatusForbidden, "forbidden")
+	if n := e.count(t, "select count(*) from file_downloads"); n != 0 {
+		t.Fatalf("cross-site download recorded: %d", n)
+	}
+	for _, site := range []string{"", "same-origin", "same-site", "none"} {
+		rec := download(site)
+		apitest.RequireStatus(t, rec, http.StatusOK)
+	}
+	if n := e.count(t, "select count(*) from file_downloads"); n != 4 {
+		t.Fatalf("file_downloads = %d, want 4", n)
+	}
 }

@@ -167,21 +167,50 @@ func (s *Service) authorizeTask(ctx context.Context, actor contract.Actor, taskI
 	if !ok {
 		return platform.ErrNotFound
 	}
-	access, err := s.q.GetTaskAttachAccess(ctx, store.GetTaskAttachAccessParams{UserID: actor.ID, TaskID: taskID})
+	return checkTaskAttach(ctx, s.q, actor.ID, taskID)
+}
+
+func checkTaskAttach(ctx context.Context, q *store.Queries, userID, taskID uuid.UUID) error {
+	divisionID, err := q.LockTaskDivision(ctx, taskID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return platform.ErrNotFound
 	}
 	if err != nil {
-		return fmt.Errorf("get task attach access: %w", err)
+		return fmt.Errorf("lock task: %w", err)
 	}
-	if access.IsHead {
-		return nil
+	assignees, err := q.LockTaskAssignees(ctx, taskID)
+	if err != nil {
+		return fmt.Errorf("lock task assignees: %w", err)
 	}
-	switch access.AssigneeStatus {
-	case "", taskStatusDone, taskStatusCancelled:
+	open := false
+	ownStatus := ""
+	for _, a := range assignees {
+		if isOpenStatus(a.Status) {
+			open = true
+		}
+		if a.UserID == userID {
+			ownStatus = a.Status
+		}
+	}
+	if !open {
 		return platform.ErrForbidden
-	default:
+	}
+	isHead, err := q.IsDivisionHead(ctx, store.IsDivisionHeadParams{UserID: userID, DivisionID: &divisionID})
+	if err != nil {
+		return fmt.Errorf("check division head: %w", err)
+	}
+	if isHead || isOpenStatus(ownStatus) {
 		return nil
+	}
+	return platform.ErrForbidden
+}
+
+func isOpenStatus(status string) bool {
+	switch status {
+	case "", taskStatusDone, taskStatusCancelled:
+		return false
+	default:
+		return true
 	}
 }
 
@@ -238,7 +267,7 @@ func cleanFileName(raw string) (string, error) {
 		return "", platform.Validation("Nama file tidak valid.")
 	}
 	name := strings.TrimSpace(strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) || r == utf8.RuneError {
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || r == utf8.RuneError {
 			return -1
 		}
 		return r
@@ -273,10 +302,10 @@ func (u *Upload) Commit(ctx context.Context) (UploadResult, bool, error) {
 	if u.tmp == nil {
 		return UploadResult{}, false, platform.Validation("File wajib diisi.")
 	}
-	if err := s.authorize(ctx, u.actor, u.dest, u.req); err != nil {
+	if err := u.scan(ctx); err != nil {
 		return UploadResult{}, false, err
 	}
-	if err := u.scan(ctx); err != nil {
+	if err := s.authorize(ctx, u.actor, u.dest, u.req); err != nil {
 		return UploadResult{}, false, err
 	}
 	if _, err := u.tmp.Seek(0, io.SeekStart); err != nil {
@@ -325,6 +354,11 @@ func (u *Upload) persist(ctx context.Context, key string) (UploadResult, error) 
 	result := UploadResult{MessageIDs: []int64{}}
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
+		if u.dest == toTask {
+			if err := checkTaskAttach(ctx, q, u.actor.ID, *u.req.TaskID); err != nil {
+				return err
+			}
+		}
 		f, err := q.InsertFile(ctx, store.InsertFileParams{
 			ID:           uuid.New(),
 			OwnerID:      u.actor.ID,

@@ -241,16 +241,21 @@ func (a *spyAuditor) LogTx(ctx context.Context, tx pgx.Tx, actorID *uuid.UUID, a
 }
 
 type spyStorage struct {
-	inner   file.Storage
-	mu      sync.Mutex
-	puts    []string
-	deletes []string
+	inner     file.Storage
+	mu        sync.Mutex
+	puts      []string
+	deletes   []string
+	beforePut func()
 }
 
 func (s *spyStorage) Put(ctx context.Context, key string, body io.ReadSeeker, size int64, contentType string) error {
 	s.mu.Lock()
 	s.puts = append(s.puts, key)
+	hook := s.beforePut
 	s.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
 	return s.inner.Put(ctx, key, body, size, contentType)
 }
 
@@ -525,4 +530,10 @@ func toJSON(t *testing.T, v any) string {
 		t.Fatalf("encode: %v", err)
 	}
 	return string(raw)
+}
+
+func (s *spyStorage) setBeforePut(hook func()) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.beforePut = hook
 }

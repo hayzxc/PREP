@@ -230,6 +230,10 @@ func (h *Handler) download(w http.ResponseWriter, r *http.Request) {
 		platform.WriteError(w, r, platform.ErrUnauthenticated)
 		return
 	}
+	if strings.EqualFold(strings.TrimSpace(r.Header.Get("Sec-Fetch-Site")), "cross-site") {
+		platform.WriteError(w, r, platform.ErrForbidden)
+		return
+	}
 	ctx := r.Context()
 	content, err := h.svc.Open(ctx, actor, pathUUID(r, "id"))
 	if err != nil {

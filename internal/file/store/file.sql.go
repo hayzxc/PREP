@@ -80,39 +80,6 @@ func (q *Queries) GetMessageFileID(ctx context.Context, messageID int64) (uuid.U
 	return file_id, err
 }
 
-const getTaskAttachAccess = `-- name: GetTaskAttachAccess :one
-select
-  exists (
-    select 1
-    from users u
-    where u.id = $1 and u.role = 'head' and u.division_id = t.division_id and u.is_active
-  ) as is_head,
-  coalesce((
-    select ta.status
-    from task_assignees ta
-    where ta.task_id = t.id and ta.user_id = $1
-  ), '')::text as assignee_status
-from tasks t
-where t.id = $2
-`
-
-type GetTaskAttachAccessParams struct {
-	UserID uuid.UUID
-	TaskID uuid.UUID
-}
-
-type GetTaskAttachAccessRow struct {
-	IsHead         bool
-	AssigneeStatus string
-}
-
-func (q *Queries) GetTaskAttachAccess(ctx context.Context, arg GetTaskAttachAccessParams) (GetTaskAttachAccessRow, error) {
-	row := q.db.QueryRow(ctx, getTaskAttachAccess, arg.UserID, arg.TaskID)
-	var i GetTaskAttachAccessRow
-	err := row.Scan(&i.IsHead, &i.AssigneeStatus)
-	return i, err
-}
-
 const hasRecipientOrChannelAccess = `-- name: HasRecipientOrChannelAccess :one
 select coalesce(exists (
   select 1
@@ -236,6 +203,26 @@ type InsertTaskFileParams struct {
 func (q *Queries) InsertTaskFile(ctx context.Context, arg InsertTaskFileParams) error {
 	_, err := q.db.Exec(ctx, insertTaskFile, arg.TaskID, arg.FileID)
 	return err
+}
+
+const isDivisionHead = `-- name: IsDivisionHead :one
+select exists (
+  select 1
+  from users
+  where id = $1 and role = 'head' and division_id = $2 and is_active
+) as is_head
+`
+
+type IsDivisionHeadParams struct {
+	UserID     uuid.UUID
+	DivisionID *uuid.UUID
+}
+
+func (q *Queries) IsDivisionHead(ctx context.Context, arg IsDivisionHeadParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isDivisionHead, arg.UserID, arg.DivisionID)
+	var is_head bool
+	err := row.Scan(&is_head)
+	return is_head, err
 }
 
 const listActiveUserIDs = `-- name: ListActiveUserIDs :many
@@ -380,6 +367,53 @@ func (q *Queries) ListFileTaskIDs(ctx context.Context, fileID uuid.UUID) ([]uuid
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockTaskAssignees = `-- name: LockTaskAssignees :many
+select user_id, status
+from task_assignees
+where task_id = $1
+order by user_id
+for share
+`
+
+type LockTaskAssigneesRow struct {
+	UserID uuid.UUID
+	Status string
+}
+
+func (q *Queries) LockTaskAssignees(ctx context.Context, taskID uuid.UUID) ([]LockTaskAssigneesRow, error) {
+	rows, err := q.db.Query(ctx, lockTaskAssignees, taskID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LockTaskAssigneesRow
+	for rows.Next() {
+		var i LockTaskAssigneesRow
+		if err := rows.Scan(&i.UserID, &i.Status); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockTaskDivision = `-- name: LockTaskDivision :one
+select division_id
+from tasks
+where id = $1
+for share
+`
+
+func (q *Queries) LockTaskDivision(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lockTaskDivision, id)
+	var division_id uuid.UUID
+	err := row.Scan(&division_id)
+	return division_id, err
 }
 
 const revokeFile = `-- name: RevokeFile :execrows
