@@ -67,7 +67,7 @@ Endpoint daftar mengembalikan `{ "items": [ ... ] }`. Endpoint dengan `before` m
 | `GET /notifications` | `before?` | Daftar notifikasi |
 | `POST /notifications/read` | `ids` | Tandai dibaca |
 | `GET /audit-logs` | `before?` | Audit log |
-| `GET /ws` | | Upgrade ke WebSocket |
+| `GET /ws` | | Upgrade ke WebSocket. Request tanpa header upgrade ditolak 400 |
 
 ## WebSocket
 
@@ -84,7 +84,7 @@ Amplop pesan:
 | `message.read` | server ke klien | `conversation_id`, `user_id`, `last_read_message_id` |
 | `typing` | dua arah | `conversation_id` (server menambah `user_id`) |
 | `presence` | server ke klien | `user_id`, `online`. Dikirim ke semua user yang online; saat tersambung klien menerima daftar user yang sedang online |
-| `conversation.updated` | server ke klien | `conversation_id`. Dikirim ke anggota saat percakapan dibuat, diganti nama, atau anggotanya berubah, termasuk ke anggota yang dikeluarkan |
+| `conversation.updated` | server ke klien | `conversation_id`. Dikirim ke anggota saat percakapan dibuat, diganti nama, atau anggotanya berubah, termasuk ke anggota yang dikeluarkan dan termasuk perubahan oleh sistem (user baru, pindah divisi, ganti nama divisi) |
 | `file.received` | server ke klien | `file_id`, `sender_id`, `original_name` |
 | `task.assigned` | server ke klien | `task_id` |
 | `task.updated` | server ke klien | `task_id`, `user_id`, `status` |

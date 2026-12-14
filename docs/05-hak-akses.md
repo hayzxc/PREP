@@ -41,8 +41,12 @@ boleh_unduh(user, file) =
 - Pindah divisi atau menjadi admin mengeluarkan user dari semua channel divisi lamanya.
 - Lampiran tugas boleh ditambahkan oleh kepala divisi tugas itu dan oleh staff penerimanya selama status penerima itu belum `done` atau `cancelled`.
 - Pencabutan file hanya oleh pemiliknya. Pencabutan tidak menghapus objek di penyimpanan.
+- Penerima yang aksesnya dicabut tidak lagi melihat file itu (nama, ukuran, ID) di pesan DM-nya. Pengirim tetap melihatnya.
+- Unduhan dan upgrade WebSocket yang datang dari situs lain (`Sec-Fetch-Site: cross-site`) ditolak.
 - Staff hanya melihat baris penugasan dan riwayat miliknya sendiri pada tugas yang sama; komentar dan lampiran terlihat semua penerima.
-- Tugas yang semua penerimanya sudah `done` atau `cancelled` tidak bisa diubah lagi (403).
+- Tugas yang semua penerimanya sudah `done` atau `cancelled` tidak bisa diubah lagi dan tidak bisa diberi lampiran baru (403). Komentar tetap boleh.
+- Admin mendapat 404 untuk tugas tertentu (`/tasks/{id}` dan turunannya), dan 403 untuk daftar serta pembuatan tugas.
+- Harus selalu ada minimal satu admin aktif. Perubahan yang membuat jumlah admin aktif menjadi nol ditolak.
 - Admin mengelola channel tanpa otomatis menjadi anggotanya, sehingga tidak bisa membaca isinya kecuali ditambahkan. Penambahan dicatat di audit log.
 - Bantuan lintas divisi: kepala meminta lewat DM atau channel antar divisi, lalu kepala divisi tujuan yang membuat tugas. Tidak ada fitur permintaan khusus di MVP.
 

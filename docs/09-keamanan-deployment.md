@@ -18,7 +18,8 @@ Dibuat lewat perintah `server create-admin -name <nama> -email <email>`. Passwor
 Docker Compose di satu server: `caddy`, `app`, `postgres`, `storage` (SeaweedFS atau Garage), `clamav`.
 
 - Hanya Caddy yang membuka port ke jaringan.
-- Di belakang Caddy, `TRUST_PROXY=true` wajib. Tanpanya semua request terlihat dari satu IP, dan 5 kali gagal dari siapa pun mengunci login semua orang.
+- Di belakang Caddy, `TRUST_PROXY=true` wajib. Tanpanya semua request terlihat dari satu IP, dan 5 kali gagal dari siapa pun mengunci login semua orang. Dengan `TRUST_PROXY=true`, app tidak boleh bisa diakses langsung, karena `X-Forwarded-For` palsu akan melewati batas per IP. Server memberi peringatan saat start jika `TRUST_PROXY=true` dan `LISTEN_ADDR` bukan loopback.
+- WebSocket ditutup saat sesinya kedaluwarsa, dicabut, atau user dinonaktifkan.
 - Batas ukuran di ClamAV (`StreamMaxLength`, `MaxFileSize`, `MaxScanSize`) harus sama atau lebih besar dari batas upload.
 - ClamAV butuh RAM beberapa GB; perhitungkan saat memilih server.
 

@@ -58,8 +58,9 @@ type NewMessage struct {
 }
 
 type DivisionChannels interface {
-	EnsureChannel(ctx context.Context, tx pgx.Tx, divisionID uuid.UUID, name string) error
-	SyncMember(ctx context.Context, tx pgx.Tx, userID uuid.UUID, divisionID *uuid.UUID) error
+	EnsureChannel(ctx context.Context, tx pgx.Tx, divisionID uuid.UUID, name string) (conversationID uuid.UUID, err error)
+	SyncMember(ctx context.Context, tx pgx.Tx, userID uuid.UUID, divisionID *uuid.UUID) (changed []uuid.UUID, err error)
+	AnnounceChanged(ctx context.Context, conversationIDs, alsoNotify []uuid.UUID)
 }
 
 type Notifier interface {
@@ -83,7 +84,7 @@ type Auditor interface {
 | `Notifier`, `TaskAccess` | `backend-tugas` |
 | `Auditor` | `backend-fondasi` |
 
-`Actor.DivisionID` kosong untuk admin. `Actor.Role` berisi `admin`, `head`, atau `staff`. `Actor.SessionID` adalah sesi yang sedang dipakai. `Messenger.Announce` dipanggil setelah commit. Audit dan notifikasi yang lahir dari perubahan data memakai `LogTx` dan `NotifyTx` di transaksi yang sama.
+`Actor.DivisionID` kosong untuk admin. `Actor.Role` berisi `admin`, `head`, atau `staff`. `Actor.SessionID` adalah sesi yang sedang dipakai. `Messenger.Announce` dan `DivisionChannels.AnnounceChanged` dipanggil setelah commit. `SyncMember` mengembalikan percakapan yang keanggotaannya berubah; `AnnounceChanged` mengirim `conversation.updated` ke anggota saat ini ditambah `alsoNotify` (misalnya user yang baru dikeluarkan). Audit dan notifikasi yang lahir dari perubahan data memakai `LogTx` dan `NotifyTx` di transaksi yang sama.
 
 ## Aturan untuk semua sub-agent
 
