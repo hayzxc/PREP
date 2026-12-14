@@ -155,7 +155,19 @@ create table audit_logs (
 );
 ```
 
+## Migrasi berikutnya
+
+`00002_default_division_channel.sql`:
+
+```sql
+alter table conversations add column is_default boolean not null default false;
+alter table conversations add constraint conversations_default_is_division check (not is_default or type = 'division');
+create unique index conversations_default_division_key on conversations (division_id) where is_default;
+```
+
 ## Aturan data
+
+- `conversations.is_default` menandai channel divisi otomatis. Satu divisi punya tepat satu channel otomatis; channel divisi lain adalah channel tambahan.
 
 - `conversations.dm_key` berisi dua `user_id` yang diurutkan dan digabung dengan `:`.
 - `message_files` memungkinkan satu file menempel di beberapa pesan DM.

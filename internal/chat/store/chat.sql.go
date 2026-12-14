@@ -7,6 +7,7 @@ package store
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -17,9 +18,18 @@ from conversations
 where id = $1
 `
 
-func (q *Queries) GetConversation(ctx context.Context, id uuid.UUID) (Conversation, error) {
+type GetConversationRow struct {
+	ID         uuid.UUID
+	Type       string
+	Name       *string
+	DivisionID *uuid.UUID
+	DmKey      *string
+	CreatedAt  time.Time
+}
+
+func (q *Queries) GetConversation(ctx context.Context, id uuid.UUID) (GetConversationRow, error) {
 	row := q.db.QueryRow(ctx, getConversation, id)
-	var i Conversation
+	var i GetConversationRow
 	err := row.Scan(
 		&i.ID,
 		&i.Type,

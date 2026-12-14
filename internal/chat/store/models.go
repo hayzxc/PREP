@@ -27,6 +27,7 @@ type Conversation struct {
 	DivisionID *uuid.UUID
 	DmKey      *string
 	CreatedAt  time.Time
+	IsDefault  bool
 }
 
 type ConversationMember struct {

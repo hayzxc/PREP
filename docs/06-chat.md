@@ -9,7 +9,7 @@ Terkait: [03-database.md](03-database.md), [04-api.md](04-api.md), [05-hak-akses
 - Panjang pesan maksimum 4000 karakter. Pesan kosong hanya boleh kalau ada file.
 - `client_msg_id` dibuat klien. Kirim ulang dengan ID yang sama mengembalikan pesan lama.
 - Balasan (`reply_to`) harus menunjuk pesan di percakapan yang sama.
-- Mention hanya berlaku untuk anggota percakapan dan membuat notifikasi.
+- Mention ditulis di `body` sebagai `<@USER_ID>` (UUID user). Klien menampilkannya sebagai nama. Mention hanya berlaku untuk anggota percakapan dan membuat notifikasi `mention`.
 - Isi pesan dirender sebagai teks, bukan HTML.
 - Status dibaca memakai `last_read_message_id` per anggota.
 

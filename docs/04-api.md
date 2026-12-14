@@ -90,6 +90,17 @@ Amplop pesan:
 
 Mengirim pesan dilakukan lewat REST, bukan WebSocket.
 
+## Notifikasi
+
+`Notifier.Notify` menyimpan baris `notifications`. Event realtime dikirim terpisah oleh modul pemilik lewat `Publisher`.
+
+| `type` | `payload` | Dibuat oleh |
+| --- | --- | --- |
+| `mention` | `conversation_id`, `message_id`, `sender_id` | chat |
+| `file.received` | `file_id`, `sender_id`, `original_name` | file |
+| `task.assigned` | `task_id` | tugas |
+| `task.updated` | `task_id`, `user_id`, `status` | tugas |
+
 Objek pesan:
 
 ```json
