@@ -7,30 +7,99 @@ package store
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
 
-const listNotifications = `-- name: ListNotifications :many
-select id, user_id, type, payload, read_at, created_at
+const getNotificationCursor = `-- name: GetNotificationCursor :one
+select id, created_at
 from notifications
-where user_id = $1
-order by created_at desc, id
-limit 50
+where id = $1 and user_id = $2
 `
 
-func (q *Queries) ListNotifications(ctx context.Context, userID uuid.UUID) ([]Notification, error) {
-	rows, err := q.db.Query(ctx, listNotifications, userID)
+type GetNotificationCursorParams struct {
+	ID     uuid.UUID
+	UserID uuid.UUID
+}
+
+type GetNotificationCursorRow struct {
+	ID        uuid.UUID
+	CreatedAt time.Time
+}
+
+func (q *Queries) GetNotificationCursor(ctx context.Context, arg GetNotificationCursorParams) (GetNotificationCursorRow, error) {
+	row := q.db.QueryRow(ctx, getNotificationCursor, arg.ID, arg.UserID)
+	var i GetNotificationCursorRow
+	err := row.Scan(&i.ID, &i.CreatedAt)
+	return i, err
+}
+
+const insertNotifications = `-- name: InsertNotifications :exec
+insert into notifications (id, user_id, type, payload)
+select unnest($1::uuid[]), unnest($2::uuid[]), $3::text, $4::jsonb
+`
+
+type InsertNotificationsParams struct {
+	Ids     []uuid.UUID
+	UserIds []uuid.UUID
+	Type    string
+	Payload []byte
+}
+
+func (q *Queries) InsertNotifications(ctx context.Context, arg InsertNotificationsParams) error {
+	_, err := q.db.Exec(ctx, insertNotifications,
+		arg.Ids,
+		arg.UserIds,
+		arg.Type,
+		arg.Payload,
+	)
+	return err
+}
+
+const listNotifications = `-- name: ListNotifications :many
+select id, type, payload, read_at, created_at
+from notifications
+where user_id = $1
+  and (
+    $2::timestamptz is null
+    or (created_at, id) < ($2::timestamptz, $3::uuid)
+  )
+order by created_at desc, id desc
+limit $4
+`
+
+type ListNotificationsParams struct {
+	UserID          uuid.UUID
+	BeforeCreatedAt *time.Time
+	BeforeID        *uuid.UUID
+	PageSize        int32
+}
+
+type ListNotificationsRow struct {
+	ID        uuid.UUID
+	Type      string
+	Payload   []byte
+	ReadAt    *time.Time
+	CreatedAt time.Time
+}
+
+func (q *Queries) ListNotifications(ctx context.Context, arg ListNotificationsParams) ([]ListNotificationsRow, error) {
+	rows, err := q.db.Query(ctx, listNotifications,
+		arg.UserID,
+		arg.BeforeCreatedAt,
+		arg.BeforeID,
+		arg.PageSize,
+	)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []Notification
+	var items []ListNotificationsRow
 	for rows.Next() {
-		var i Notification
+		var i ListNotificationsRow
 		if err := rows.Scan(
 			&i.ID,
-			&i.UserID,
 			&i.Type,
 			&i.Payload,
 			&i.ReadAt,
@@ -44,4 +113,25 @@ func (q *Queries) ListNotifications(ctx context.Context, userID uuid.UUID) ([]No
 		return nil, err
 	}
 	return items, nil
+}
+
+const markNotificationsRead = `-- name: MarkNotificationsRead :execrows
+update notifications
+set read_at = now()
+where user_id = $1
+  and id = any($2::uuid[])
+  and read_at is null
+`
+
+type MarkNotificationsReadParams struct {
+	UserID uuid.UUID
+	Ids    []uuid.UUID
+}
+
+func (q *Queries) MarkNotificationsRead(ctx context.Context, arg MarkNotificationsReadParams) (int64, error) {
+	result, err := q.db.Exec(ctx, markNotificationsRead, arg.UserID, arg.Ids)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

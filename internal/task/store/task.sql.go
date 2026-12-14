@@ -7,9 +7,115 @@ package store
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
+
+const canViewTask = `-- name: CanViewTask :one
+select exists (
+  select 1
+  from tasks t
+  join users u on u.id = $1::uuid
+  where t.id = $2::uuid
+    and u.is_active
+    and (
+      (u.role = 'head' and u.division_id = t.division_id)
+      or (u.role = 'staff' and exists (
+        select 1 from task_assignees ta where ta.task_id = t.id and ta.user_id = u.id
+      ))
+    )
+)
+`
+
+type CanViewTaskParams struct {
+	UserID uuid.UUID
+	TaskID uuid.UUID
+}
+
+func (q *Queries) CanViewTask(ctx context.Context, arg CanViewTaskParams) (bool, error) {
+	row := q.db.QueryRow(ctx, canViewTask, arg.UserID, arg.TaskID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const countOpenAssignees = `-- name: CountOpenAssignees :one
+select count(*)
+from task_assignees
+where task_id = $1 and status not in ('done', 'cancelled')
+`
+
+func (q *Queries) CountOpenAssignees(ctx context.Context, taskID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countOpenAssignees, taskID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const createTask = `-- name: CreateTask :one
+insert into tasks (id, created_by, division_id, title, description, priority, due_at)
+values ($1, $2, $3, $4, $5, $6, $7)
+returning id, created_by, division_id, title, description, priority, due_at, created_at
+`
+
+type CreateTaskParams struct {
+	ID          uuid.UUID
+	CreatedBy   uuid.UUID
+	DivisionID  uuid.UUID
+	Title       string
+	Description *string
+	Priority    string
+	DueAt       *time.Time
+}
+
+func (q *Queries) CreateTask(ctx context.Context, arg CreateTaskParams) (Task, error) {
+	row := q.db.QueryRow(ctx, createTask,
+		arg.ID,
+		arg.CreatedBy,
+		arg.DivisionID,
+		arg.Title,
+		arg.Description,
+		arg.Priority,
+		arg.DueAt,
+	)
+	var i Task
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedBy,
+		&i.DivisionID,
+		&i.Title,
+		&i.Description,
+		&i.Priority,
+		&i.DueAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const getAssigneeForUpdate = `-- name: GetAssigneeForUpdate :one
+select task_id, user_id, status, updated_at
+from task_assignees
+where task_id = $1 and user_id = $2
+for update
+`
+
+type GetAssigneeForUpdateParams struct {
+	TaskID uuid.UUID
+	UserID uuid.UUID
+}
+
+func (q *Queries) GetAssigneeForUpdate(ctx context.Context, arg GetAssigneeForUpdateParams) (TaskAssignee, error) {
+	row := q.db.QueryRow(ctx, getAssigneeForUpdate, arg.TaskID, arg.UserID)
+	var i TaskAssignee
+	err := row.Scan(
+		&i.TaskID,
+		&i.UserID,
+		&i.Status,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
 
 const getTask = `-- name: GetTask :one
 select id, created_by, division_id, title, description, priority, due_at, created_at
@@ -19,6 +125,541 @@ where id = $1
 
 func (q *Queries) GetTask(ctx context.Context, id uuid.UUID) (Task, error) {
 	row := q.db.QueryRow(ctx, getTask, id)
+	var i Task
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedBy,
+		&i.DivisionID,
+		&i.Title,
+		&i.Description,
+		&i.Priority,
+		&i.DueAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const getTaskForShare = `-- name: GetTaskForShare :one
+select id, created_by, division_id, title, description, priority, due_at, created_at
+from tasks
+where id = $1
+for share
+`
+
+func (q *Queries) GetTaskForShare(ctx context.Context, id uuid.UUID) (Task, error) {
+	row := q.db.QueryRow(ctx, getTaskForShare, id)
+	var i Task
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedBy,
+		&i.DivisionID,
+		&i.Title,
+		&i.Description,
+		&i.Priority,
+		&i.DueAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const getTaskForUpdate = `-- name: GetTaskForUpdate :one
+select id, created_by, division_id, title, description, priority, due_at, created_at
+from tasks
+where id = $1
+for update
+`
+
+func (q *Queries) GetTaskForUpdate(ctx context.Context, id uuid.UUID) (Task, error) {
+	row := q.db.QueryRow(ctx, getTaskForUpdate, id)
+	var i Task
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedBy,
+		&i.DivisionID,
+		&i.Title,
+		&i.Description,
+		&i.Priority,
+		&i.DueAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const insertAssignee = `-- name: InsertAssignee :exec
+insert into task_assignees (task_id, user_id)
+values ($1, $2)
+`
+
+type InsertAssigneeParams struct {
+	TaskID uuid.UUID
+	UserID uuid.UUID
+}
+
+func (q *Queries) InsertAssignee(ctx context.Context, arg InsertAssigneeParams) error {
+	_, err := q.db.Exec(ctx, insertAssignee, arg.TaskID, arg.UserID)
+	return err
+}
+
+const insertComment = `-- name: InsertComment :one
+with c as (
+  insert into task_comments (id, task_id, user_id, body)
+  values ($1, $2, $3, $4)
+  returning id, user_id, body, created_at
+)
+select c.id, c.user_id, u.name as user_name, c.body, c.created_at
+from c
+join users u on u.id = c.user_id
+`
+
+type InsertCommentParams struct {
+	ID     uuid.UUID
+	TaskID uuid.UUID
+	UserID uuid.UUID
+	Body   string
+}
+
+type InsertCommentRow struct {
+	ID        uuid.UUID
+	UserID    uuid.UUID
+	UserName  string
+	Body      string
+	CreatedAt time.Time
+}
+
+func (q *Queries) InsertComment(ctx context.Context, arg InsertCommentParams) (InsertCommentRow, error) {
+	row := q.db.QueryRow(ctx, insertComment,
+		arg.ID,
+		arg.TaskID,
+		arg.UserID,
+		arg.Body,
+	)
+	var i InsertCommentRow
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.UserName,
+		&i.Body,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const insertHistory = `-- name: InsertHistory :exec
+insert into task_history (task_id, assignee_id, actor_id, from_status, to_status, note)
+values ($1, $2, $3, $4, $5, $6)
+`
+
+type InsertHistoryParams struct {
+	TaskID     uuid.UUID
+	AssigneeID uuid.UUID
+	ActorID    uuid.UUID
+	FromStatus *string
+	ToStatus   string
+	Note       *string
+}
+
+func (q *Queries) InsertHistory(ctx context.Context, arg InsertHistoryParams) error {
+	_, err := q.db.Exec(ctx, insertHistory,
+		arg.TaskID,
+		arg.AssigneeID,
+		arg.ActorID,
+		arg.FromStatus,
+		arg.ToStatus,
+		arg.Note,
+	)
+	return err
+}
+
+const listAssignees = `-- name: ListAssignees :many
+select ta.task_id, ta.user_id, u.name, ta.status, ta.updated_at,
+  (t.due_at is not null and t.due_at < now() and ta.status not in ('done', 'cancelled'))::boolean as overdue
+from task_assignees ta
+join tasks t on t.id = ta.task_id
+join users u on u.id = ta.user_id
+where ta.task_id = any($1::uuid[])
+order by ta.task_id, u.name, ta.user_id
+`
+
+type ListAssigneesRow struct {
+	TaskID    uuid.UUID
+	UserID    uuid.UUID
+	Name      string
+	Status    string
+	UpdatedAt time.Time
+	Overdue   bool
+}
+
+func (q *Queries) ListAssignees(ctx context.Context, taskIds []uuid.UUID) ([]ListAssigneesRow, error) {
+	rows, err := q.db.Query(ctx, listAssignees, taskIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAssigneesRow
+	for rows.Next() {
+		var i ListAssigneesRow
+		if err := rows.Scan(
+			&i.TaskID,
+			&i.UserID,
+			&i.Name,
+			&i.Status,
+			&i.UpdatedAt,
+			&i.Overdue,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listComments = `-- name: ListComments :many
+select c.id, c.user_id, u.name as user_name, c.body, c.created_at
+from task_comments c
+join users u on u.id = c.user_id
+where c.task_id = $1
+order by c.created_at, c.id
+`
+
+type ListCommentsRow struct {
+	ID        uuid.UUID
+	UserID    uuid.UUID
+	UserName  string
+	Body      string
+	CreatedAt time.Time
+}
+
+func (q *Queries) ListComments(ctx context.Context, taskID uuid.UUID) ([]ListCommentsRow, error) {
+	rows, err := q.db.Query(ctx, listComments, taskID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListCommentsRow
+	for rows.Next() {
+		var i ListCommentsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.UserName,
+			&i.Body,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDivisionHeads = `-- name: ListDivisionHeads :many
+select id
+from users
+where division_id = $1 and role = 'head' and is_active
+order by id
+`
+
+func (q *Queries) ListDivisionHeads(ctx context.Context, divisionID *uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listDivisionHeads, divisionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listHistory = `-- name: ListHistory :many
+select h.id, h.assignee_id, h.actor_id, a.name as actor_name, h.from_status, h.to_status, h.note, h.created_at
+from task_history h
+join users a on a.id = h.actor_id
+where h.task_id = $1
+order by h.id
+`
+
+type ListHistoryRow struct {
+	ID         int64
+	AssigneeID uuid.UUID
+	ActorID    uuid.UUID
+	ActorName  string
+	FromStatus *string
+	ToStatus   string
+	Note       *string
+	CreatedAt  time.Time
+}
+
+func (q *Queries) ListHistory(ctx context.Context, taskID uuid.UUID) ([]ListHistoryRow, error) {
+	rows, err := q.db.Query(ctx, listHistory, taskID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListHistoryRow
+	for rows.Next() {
+		var i ListHistoryRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.AssigneeID,
+			&i.ActorID,
+			&i.ActorName,
+			&i.FromStatus,
+			&i.ToStatus,
+			&i.Note,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTaskFiles = `-- name: ListTaskFiles :many
+select f.id, f.original_name, f.size_bytes
+from task_files tf
+join files f on f.id = tf.file_id
+where tf.task_id = $1 and f.revoked_at is null
+order by f.created_at, f.id
+`
+
+type ListTaskFilesRow struct {
+	ID           uuid.UUID
+	OriginalName string
+	SizeBytes    int64
+}
+
+func (q *Queries) ListTaskFiles(ctx context.Context, taskID uuid.UUID) ([]ListTaskFilesRow, error) {
+	rows, err := q.db.Query(ctx, listTaskFiles, taskID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListTaskFilesRow
+	for rows.Next() {
+		var i ListTaskFilesRow
+		if err := rows.Scan(&i.ID, &i.OriginalName, &i.SizeBytes); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTasksAssignedTo = `-- name: ListTasksAssignedTo :many
+select t.id, t.created_by, t.division_id, t.title, t.description, t.priority, t.due_at, t.created_at
+from tasks t
+join task_assignees ta on ta.task_id = t.id
+where ta.user_id = $1
+order by t.created_at desc, t.id desc
+`
+
+func (q *Queries) ListTasksAssignedTo(ctx context.Context, userID uuid.UUID) ([]Task, error) {
+	rows, err := q.db.Query(ctx, listTasksAssignedTo, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Task
+	for rows.Next() {
+		var i Task
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedBy,
+			&i.DivisionID,
+			&i.Title,
+			&i.Description,
+			&i.Priority,
+			&i.DueAt,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTasksCreatedBy = `-- name: ListTasksCreatedBy :many
+select id, created_by, division_id, title, description, priority, due_at, created_at
+from tasks
+where division_id = $1 and created_by = $2
+order by created_at desc, id desc
+`
+
+type ListTasksCreatedByParams struct {
+	DivisionID uuid.UUID
+	CreatedBy  uuid.UUID
+}
+
+func (q *Queries) ListTasksCreatedBy(ctx context.Context, arg ListTasksCreatedByParams) ([]Task, error) {
+	rows, err := q.db.Query(ctx, listTasksCreatedBy, arg.DivisionID, arg.CreatedBy)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Task
+	for rows.Next() {
+		var i Task
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedBy,
+			&i.DivisionID,
+			&i.Title,
+			&i.Description,
+			&i.Priority,
+			&i.DueAt,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTasksInDivision = `-- name: ListTasksInDivision :many
+select id, created_by, division_id, title, description, priority, due_at, created_at
+from tasks
+where division_id = $1
+order by created_at desc, id desc
+`
+
+func (q *Queries) ListTasksInDivision(ctx context.Context, divisionID uuid.UUID) ([]Task, error) {
+	rows, err := q.db.Query(ctx, listTasksInDivision, divisionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Task
+	for rows.Next() {
+		var i Task
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedBy,
+			&i.DivisionID,
+			&i.Title,
+			&i.Description,
+			&i.Priority,
+			&i.DueAt,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockAssigneeCandidates = `-- name: LockAssigneeCandidates :many
+select id, role, division_id, is_active
+from users
+where id = any($1::uuid[])
+for share
+`
+
+type LockAssigneeCandidatesRow struct {
+	ID         uuid.UUID
+	Role       string
+	DivisionID *uuid.UUID
+	IsActive   bool
+}
+
+func (q *Queries) LockAssigneeCandidates(ctx context.Context, ids []uuid.UUID) ([]LockAssigneeCandidatesRow, error) {
+	rows, err := q.db.Query(ctx, lockAssigneeCandidates, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LockAssigneeCandidatesRow
+	for rows.Next() {
+		var i LockAssigneeCandidatesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Role,
+			&i.DivisionID,
+			&i.IsActive,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const updateAssigneeStatus = `-- name: UpdateAssigneeStatus :exec
+update task_assignees
+set status = $3, updated_at = now()
+where task_id = $1 and user_id = $2
+`
+
+type UpdateAssigneeStatusParams struct {
+	TaskID uuid.UUID
+	UserID uuid.UUID
+	Status string
+}
+
+func (q *Queries) UpdateAssigneeStatus(ctx context.Context, arg UpdateAssigneeStatusParams) error {
+	_, err := q.db.Exec(ctx, updateAssigneeStatus, arg.TaskID, arg.UserID, arg.Status)
+	return err
+}
+
+const updateTask = `-- name: UpdateTask :one
+update tasks
+set title = $2, description = $3, priority = $4, due_at = $5
+where id = $1
+returning id, created_by, division_id, title, description, priority, due_at, created_at
+`
+
+type UpdateTaskParams struct {
+	ID          uuid.UUID
+	Title       string
+	Description *string
+	Priority    string
+	DueAt       *time.Time
+}
+
+func (q *Queries) UpdateTask(ctx context.Context, arg UpdateTaskParams) (Task, error) {
+	row := q.db.QueryRow(ctx, updateTask,
+		arg.ID,
+		arg.Title,
+		arg.Description,
+		arg.Priority,
+		arg.DueAt,
+	)
 	var i Task
 	err := row.Scan(
 		&i.ID,
