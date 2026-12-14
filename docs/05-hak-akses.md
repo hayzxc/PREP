@@ -1,0 +1,45 @@
+# Hak akses
+
+Default: tolak. Akses hanya diberikan oleh aturan di file ini.
+
+## Matriks
+
+| Aksi | Admin | Kepala divisi | Staff |
+| --- | --- | --- | --- |
+| Kelola akun dan divisi | Ya | Tidak | Tidak |
+| Buat channel divisi | Ya | Divisinya | Tidak |
+| Buat channel antar divisi | Ya | Ya, ikut sebagai anggota | Tidak |
+| Kelola anggota channel | Ya | Channel divisinya | Tidak |
+| Mulai DM | Ya | Ya | Ya |
+| Baca dan kirim di percakapan | Jika anggota | Jika anggota | Jika anggota |
+| Buat tugas | Tidak | Untuk staff divisinya | Tidak |
+| Lihat tugas | Tidak | Semua di divisinya | Yang ditugaskan kepadanya |
+| Ubah status tugas | Tidak | `done`, revisi, `cancelled` | `in_progress`, `review` |
+| Lihat audit log | Ya | Tidak | Tidak |
+
+## Aturan unduh file
+
+```text
+boleh_unduh(user, file) =
+     file.owner_id == user
+  OR (file.revoked_at kosong AND (
+        ada file_recipients(file, user) dengan revoked_at kosong
+     OR user anggota percakapan non-DM yang pesannya memuat file
+     OR file terlampir di tugas yang boleh dilihat user
+  ))
+```
+
+## Aturan tambahan
+
+- User nonaktif tidak bisa login. Semua sesinya dicabut dan WebSocket-nya diputus.
+- Kepala berarti setiap user ber-`role = 'head'` di divisi itu, bukan hanya pembuat tugas.
+- Admin mengelola channel tanpa otomatis menjadi anggotanya, sehingga tidak bisa membaca isinya kecuali ditambahkan. Penambahan dicatat di audit log.
+- Bantuan lintas divisi: kepala meminta lewat DM atau channel antar divisi, lalu kepala divisi tujuan yang membuat tugas. Tidak ada fitur permintaan khusus di MVP.
+
+## Test wajib
+
+- Staff tidak bisa membuat tugas.
+- Kepala tidak bisa menugaskan staff divisi lain.
+- Bukan anggota mendapat 404 saat membaca pesan.
+- Bukan penerima mendapat 404 saat mengunduh.
+- Admin mendapat 404 saat membuka DM orang lain.
