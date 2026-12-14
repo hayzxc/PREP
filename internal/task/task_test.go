@@ -469,19 +469,60 @@ func TestTaskEndpoints_AdminForbidden(t *testing.T) {
 	}{
 		{http.MethodGet, "/tasks?scope=mine", nil},
 		{http.MethodGet, "/tasks?scope=division", nil},
+		{http.MethodGet, "/tasks", nil},
 		{http.MethodPost, "/tasks", map[string]any{"title": "x", "assignee_ids": []uuid.UUID{e.staff.ID}}},
-		{http.MethodGet, "/tasks/" + tk.ID.String(), nil},
-		{http.MethodPatch, "/tasks/" + tk.ID.String(), map[string]any{"title": "y"}},
-		{http.MethodPatch, statusPath(tk.ID, e.staff.ID), map[string]any{"status": "cancelled"}},
-		{http.MethodPost, "/tasks/" + tk.ID.String() + "/comments", map[string]any{"body": "halo"}},
 	}
 	for _, rq := range requests {
 		t.Run(rq.method+" "+rq.path, func(t *testing.T) {
 			apitest.RequireError(t, e.do(t, e.admin, rq.method, rq.path, rq.body), http.StatusForbidden, "forbidden")
 		})
 	}
+	if n := testdb.Count(t, e.pool, "select count(*) from tasks"); n != 1 {
+		t.Fatalf("tasks = %d, want 1", n)
+	}
 	if ok, err := e.svc.CanView(t.Context(), e.admin.ID, tk.ID); ok || err != nil {
 		t.Fatalf("admin CanView = %v, %v", ok, err)
+	}
+}
+
+func TestTaskEndpoints_AdminGetsNotFoundForSpecificTask(t *testing.T) {
+	e := setup(t)
+	tk := e.createTask(t, e.head, nil, e.staff)
+	type request struct {
+		method, path string
+		body         any
+	}
+	requestsFor := func(taskID uuid.UUID) []request {
+		id := taskID.String()
+		return []request{
+			{http.MethodGet, "/tasks/" + id, nil},
+			{http.MethodPatch, "/tasks/" + id, map[string]any{"title": "y"}},
+			{http.MethodPatch, statusPath(taskID, e.staff.ID), map[string]any{"status": "cancelled"}},
+			{http.MethodPost, "/tasks/" + id + "/comments", map[string]any{"body": "halo"}},
+		}
+	}
+	existing := requestsFor(tk.ID)
+	missing := requestsFor(uuid.New())
+	for i := range existing {
+		t.Run(existing[i].method+" "+existing[i].path, func(t *testing.T) {
+			got := e.do(t, e.admin, existing[i].method, existing[i].path, existing[i].body)
+			apitest.RequireError(t, got, http.StatusNotFound, "not_found")
+			absent := e.do(t, e.admin, missing[i].method, missing[i].path, missing[i].body)
+			apitest.RequireError(t, absent, http.StatusNotFound, "not_found")
+			if got.Body.String() != absent.Body.String() {
+				t.Fatalf("existing task response %s differs from missing task response %s", got.Body.String(), absent.Body.String())
+			}
+		})
+	}
+
+	if got := e.statusOf(t, tk.ID, e.staff.ID); got != task.StatusAssigned {
+		t.Fatalf("status = %s after admin request", got)
+	}
+	if n := testdb.Count(t, e.pool, "select count(*) from task_comments"); n != 0 {
+		t.Fatalf("comments = %d after admin request", n)
+	}
+	if n := testdb.Count(t, e.pool, "select count(*) from tasks where id = $1 and title = 'y'", tk.ID); n != 0 {
+		t.Fatal("admin changed task title")
 	}
 }
 
@@ -981,5 +1022,21 @@ func TestUpdateStatus_NotifyFailureRollsBack(t *testing.T) {
 	}
 	if len(pub.byKind(task.EventUpdated)) != 0 {
 		t.Fatal("task.updated published for rolled back change")
+	}
+}
+
+func TestComments_AllowedWhenAllAssigneesFinal(t *testing.T) {
+	e := setup(t)
+	tk := e.createTask(t, e.head, nil, e.staff, e.staff2)
+	e.forceStatus(t, tk.ID, e.staff.ID, task.StatusDone)
+	e.forceStatus(t, tk.ID, e.staff2.ID, task.StatusCancelled)
+	path := "/tasks/" + tk.ID.String() + "/comments"
+
+	apitest.RequireError(t, e.do(t, e.head, http.MethodPatch, "/tasks/"+tk.ID.String(), map[string]any{"title": "Lagi"}), http.StatusForbidden, "forbidden")
+	for _, actor := range []contract.Actor{e.staff, e.staff2, e.head, e.head2} {
+		apitest.RequireStatus(t, e.do(t, actor, http.MethodPost, path, map[string]any{"body": "Catatan penutup"}), http.StatusCreated)
+	}
+	if d := e.detail(t, e.staff, tk.ID); len(d.Comments) != 4 {
+		t.Fatalf("comments = %d, want 4", len(d.Comments))
 	}
 }

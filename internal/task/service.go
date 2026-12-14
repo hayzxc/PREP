@@ -155,7 +155,7 @@ func (s *Service) CanView(ctx context.Context, userID, taskID uuid.UUID) (bool, 
 
 func (s *Service) authorize(ctx context.Context, actor contract.Actor, taskID uuid.UUID) error {
 	if actor.Role != contract.RoleHead && actor.Role != contract.RoleStaff {
-		return platform.ErrForbidden
+		return platform.ErrNotFound
 	}
 	ok, err := s.CanView(ctx, actor.ID, taskID)
 	if err != nil {
