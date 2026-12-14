@@ -29,10 +29,12 @@ Isi tepat satu dari `recipient_ids`, `conversation_id`, atau `task_id`. Field tu
 7. Kirim event dan notifikasi.
 8. Jika gagal di tengah, hapus file sementara dan objek yang sudah tersimpan.
 
+Tipe file tidak diblokir di MVP. Tipe hasil deteksi disimpan di `mime_type`. Perlindungan ada di pemindaian dan cara unduh.
+
 ## Unduh
 
 - Backend memeriksa izin, mencatat `file_downloads`, lalu mengalirkan isi file.
-- Selalu kirim `Content-Disposition: attachment` dan `X-Content-Type-Options: nosniff`.
+- Selalu kirim `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`, dan `Content-Security-Policy: default-src 'none'; sandbox`.
 
 ## Kriteria terima
 

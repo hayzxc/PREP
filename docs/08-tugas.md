@@ -33,7 +33,11 @@ stateDiagram-v2
 | `review` | `in_progress` | Kepala | `note` wajib |
 | `assigned`, `in_progress`, `review` | `cancelled` | Kepala | |
 
-Perubahan lain ditolak dengan 409. `done` dan `cancelled` bersifat final.
+Perubahan lain ditolak dengan 409, termasuk transisi yang ada di tabel tetapi dilakukan peran yang salah. `done` dan `cancelled` bersifat final.
+
+## Batas input
+
+Judul 200, deskripsi 10.000, catatan 2.000, komentar 5.000 karakter. Maksimal 100 penerima per tugas.
 
 ## Terlambat
 

@@ -35,12 +35,14 @@ Dibuat `backend-fondasi` di `internal/contract` sebelum gelombang 2, beserta stu
 type Actor struct {
 	ID         uuid.UUID
 	DivisionID *uuid.UUID
-	Role       string    
+	Role       string
+	SessionID  uuid.UUID
 }
 
 type Publisher interface {
 	ToUsers(ctx context.Context, userIDs []uuid.UUID, eventType string, data any)
 	Disconnect(userID uuid.UUID)
+	DisconnectSession(sessionID uuid.UUID)
 }
 
 type Messenger interface {
@@ -62,6 +64,7 @@ type DivisionChannels interface {
 
 type Notifier interface {
 	Notify(ctx context.Context, userIDs []uuid.UUID, kind string, payload any) error
+	NotifyTx(ctx context.Context, tx pgx.Tx, userIDs []uuid.UUID, kind string, payload any) error
 }
 
 type TaskAccess interface {
@@ -70,6 +73,7 @@ type TaskAccess interface {
 
 type Auditor interface {
 	Log(ctx context.Context, actorID *uuid.UUID, action, targetType, targetID string, detail any) error
+	LogTx(ctx context.Context, tx pgx.Tx, actorID *uuid.UUID, action, targetType, targetID string, detail any) error
 }
 ```
 
@@ -79,7 +83,7 @@ type Auditor interface {
 | `Notifier`, `TaskAccess` | `backend-tugas` |
 | `Auditor` | `backend-fondasi` |
 
-`Actor.DivisionID` kosong untuk admin. `Actor.Role` berisi `admin`, `head`, atau `staff`. `Messenger.Announce` dipanggil setelah commit.
+`Actor.DivisionID` kosong untuk admin. `Actor.Role` berisi `admin`, `head`, atau `staff`. `Actor.SessionID` adalah sesi yang sedang dipakai. `Messenger.Announce` dipanggil setelah commit. Audit dan notifikasi yang lahir dari perubahan data memakai `LogTx` dan `NotifyTx` di transaksi yang sama.
 
 ## Aturan untuk semua sub-agent
 

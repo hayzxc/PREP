@@ -46,8 +46,8 @@ Endpoint daftar mengembalikan `{ "items": [ ... ] }`. Endpoint dengan `before` m
 | `GET /divisions` | | Daftar divisi |
 | `POST /divisions` | `name` | Buat divisi |
 | `PATCH /divisions/{id}` | `name` | Ubah divisi |
-| `GET /conversations` | | Daftar dan jumlah belum dibaca |
-| `POST /conversations` | `type`, `user_id` (dm) atau `name`, `member_ids` | Buat percakapan |
+| `GET /conversations` | `scope?=all` | Daftar dan jumlah belum dibaca. `scope=all` hanya untuk admin: semua channel non-DM, metadata saja |
+| `POST /conversations` | `type`, `user_id` (dm) atau `name`, `member_ids`, `division_id?` (division, wajib untuk admin) | Buat percakapan |
 | `PUT /conversations/{id}/members/{userId}` | | Tambah anggota |
 | `DELETE /conversations/{id}/members/{userId}` | | Keluarkan anggota |
 | `GET /conversations/{id}/messages` | `before?`, `after?`, `limit` (maks 50) | Riwayat |
@@ -71,7 +71,7 @@ Endpoint daftar mengembalikan `{ "items": [ ... ] }`. Endpoint dengan `before` m
 
 ## WebSocket
 
-Autentikasi memakai cookie saat upgrade. Server memeriksa `Origin`.
+Autentikasi memakai cookie saat upgrade. Server memeriksa `Origin`. Logout menutup WebSocket milik sesi itu; menonaktifkan user menutup semua WebSocket-nya.
 Amplop pesan:
 
 ```json
@@ -83,7 +83,8 @@ Amplop pesan:
 | `message.new` | server ke klien | objek pesan |
 | `message.read` | server ke klien | `conversation_id`, `user_id`, `last_read_message_id` |
 | `typing` | dua arah | `conversation_id` (server menambah `user_id`) |
-| `presence` | server ke klien | `user_id`, `online` |
+| `presence` | server ke klien | `user_id`, `online`. Dikirim ke semua user yang online; saat tersambung klien menerima daftar user yang sedang online |
+| `conversation.updated` | server ke klien | `conversation_id`. Dikirim ke anggota saat percakapan dibuat, diganti nama, atau anggotanya berubah, termasuk ke anggota yang dikeluarkan |
 | `file.received` | server ke klien | `file_id`, `sender_id`, `original_name` |
 | `task.assigned` | server ke klien | `task_id` |
 | `task.updated` | server ke klien | `task_id`, `user_id`, `status` |
@@ -92,12 +93,12 @@ Mengirim pesan dilakukan lewat REST, bukan WebSocket.
 
 ## Notifikasi
 
-`Notifier.Notify` menyimpan baris `notifications`. Event realtime dikirim terpisah oleh modul pemilik lewat `Publisher`.
+`Notifier.NotifyTx` menyimpan baris `notifications` dalam transaksi perubahan yang memicunya. Event realtime dikirim terpisah setelah commit oleh modul pemilik lewat `Publisher`.
 
 | `type` | `payload` | Dibuat oleh |
 | --- | --- | --- |
 | `mention` | `conversation_id`, `message_id`, `sender_id` | chat |
-| `file.received` | `file_id`, `sender_id`, `original_name` | file |
+| `file.received` | `file_id`, `sender_id`, `original_name` | file, hanya untuk penerima langsung (`recipient_ids`) |
 | `task.assigned` | `task_id` | tugas |
 | `task.updated` | `task_id`, `user_id`, `status` | tugas |
 
