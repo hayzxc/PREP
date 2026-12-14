@@ -31,6 +31,8 @@ func TestLoadConfig_ReadsEnvironment(t *testing.T) {
 		"TRUST_PROXY":   "true",
 		"S3_ENDPOINT":   "http://s3",
 		"S3_BUCKET":     "b",
+		"S3_ACCESS_KEY": "ak",
+		"S3_SECRET_KEY": "sk",
 		"CLAMAV_ADDR":   "clamav:3310",
 	}))
 	if err != nil {
@@ -44,6 +46,35 @@ func TestLoadConfig_ReadsEnvironment(t *testing.T) {
 	}
 	if err := cfg.ValidateServe(); err != nil {
 		t.Fatalf("ValidateServe: %v", err)
+	}
+}
+
+func TestValidateServe_RequiresStorageAndScanner(t *testing.T) {
+	full := map[string]string{
+		"DATABASE_URL":  "postgres://db",
+		"APP_ORIGIN":    "https://chat.example.com",
+		"S3_ENDPOINT":   "http://s3",
+		"S3_BUCKET":     "b",
+		"S3_ACCESS_KEY": "ak",
+		"S3_SECRET_KEY": "sk",
+		"CLAMAV_ADDR":   "clamav:3310",
+	}
+	for _, missing := range []string{"APP_ORIGIN", "S3_ENDPOINT", "S3_BUCKET", "S3_ACCESS_KEY", "S3_SECRET_KEY", "CLAMAV_ADDR"} {
+		t.Run(missing, func(t *testing.T) {
+			values := map[string]string{}
+			for k, v := range full {
+				if k != missing {
+					values[k] = v
+				}
+			}
+			cfg, err := platform.LoadConfig(env(values))
+			if err != nil {
+				t.Fatalf("LoadConfig: %v", err)
+			}
+			if err := cfg.ValidateServe(); err == nil {
+				t.Fatalf("ValidateServe without %s succeeded", missing)
+			}
+		})
 	}
 }
 

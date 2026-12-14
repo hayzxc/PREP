@@ -71,8 +71,18 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 }
 
 func (c Config) ValidateServe() error {
-	if c.AppOrigin == "" {
-		return errors.New("config: APP_ORIGIN is required")
+	required := []struct{ name, value string }{
+		{"APP_ORIGIN", c.AppOrigin},
+		{"S3_ENDPOINT", c.S3Endpoint},
+		{"S3_BUCKET", c.S3Bucket},
+		{"S3_ACCESS_KEY", c.S3AccessKey},
+		{"S3_SECRET_KEY", c.S3SecretKey},
+		{"CLAMAV_ADDR", c.ClamAVAddr},
+	}
+	for _, r := range required {
+		if r.value == "" {
+			return fmt.Errorf("config: %s is required", r.name)
+		}
 	}
 	return nil
 }

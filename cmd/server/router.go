@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -9,38 +10,71 @@ import (
 
 	"inventaris-kantor.local/internal/audit"
 	"inventaris-kantor.local/internal/auth"
-	"inventaris-kantor.local/internal/contract"
+	"inventaris-kantor.local/internal/chat"
+	"inventaris-kantor.local/internal/file"
+	"inventaris-kantor.local/internal/notify"
 	"inventaris-kantor.local/internal/org"
 	"inventaris-kantor.local/internal/platform"
+	"inventaris-kantor.local/internal/task"
 )
 
-type modules struct {
-	publisher  contract.Publisher
-	messenger  contract.Messenger
-	channels   contract.DivisionChannels
-	notifier   contract.Notifier
-	taskAccess contract.TaskAccess
+type services struct {
+	hub    *chat.Hub
+	audit  *audit.Service
+	notify *notify.Service
+	chat   *chat.Service
+	task   *task.Service
+	auth   *auth.Service
+	org    *org.Service
 }
 
-func stubModules() modules {
-	return modules{
-		publisher:  contract.StubPublisher{},
-		messenger:  contract.StubMessenger{},
-		channels:   contract.StubDivisionChannels{},
-		notifier:   contract.StubNotifier{},
-		taskAccess: contract.StubTaskAccess{},
+func newServices(pool *pgxpool.Pool) services {
+	hub := chat.NewHub()
+	auditSvc := audit.NewService(pool)
+	notifySvc := notify.NewService(pool)
+	chatSvc := chat.NewService(pool, hub, notifySvc, auditSvc)
+	return services{
+		hub:    hub,
+		audit:  auditSvc,
+		notify: notifySvc,
+		chat:   chatSvc,
+		task:   task.NewService(pool, hub, notifySvc),
+		auth:   auth.NewService(pool, auditSvc),
+		org:    org.NewService(pool, chatSvc, hub, auditSvc),
 	}
 }
 
-func newRouter(cfg platform.Config, pool *pgxpool.Pool, mods modules) http.Handler {
-	auditSvc := audit.NewService(pool)
-	authSvc := auth.NewService(pool, auditSvc)
-	orgSvc := org.NewService(pool, mods.channels, mods.publisher, auditSvc)
+func newStorage(cfg platform.Config) (*file.S3Storage, error) {
+	storage, err := file.NewS3Storage(file.S3Config{
+		Endpoint:  cfg.S3Endpoint,
+		Bucket:    cfg.S3Bucket,
+		AccessKey: cfg.S3AccessKey,
+		SecretKey: cfg.S3SecretKey,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("storage: %w", err)
+	}
+	return storage, nil
+}
 
-	authHandler := auth.NewHandler(authSvc, cfg.TrustProxy)
+func newRouter(cfg platform.Config, pool *pgxpool.Pool, storage file.Storage, scanner file.Scanner) http.Handler {
+	svc := newServices(pool)
+	fileSvc := file.NewService(pool, storage, scanner, file.ConfigFrom(cfg), file.Deps{
+		Messenger:  svc.chat,
+		TaskAccess: svc.task,
+		Publisher:  svc.hub,
+		Notifier:   svc.notify,
+		Auditor:    svc.audit,
+	})
+
+	authHandler := auth.NewHandler(svc.auth, cfg.TrustProxy, svc.hub)
 	protected := []interface{ Routes(chi.Router) }{
-		org.NewHandler(orgSvc),
-		audit.NewHandler(auditSvc),
+		org.NewHandler(svc.org),
+		audit.NewHandler(svc.audit),
+		chat.NewHandler(svc.chat, svc.hub, cfg.AppOrigin),
+		file.NewHandler(fileSvc),
+		task.NewHandler(svc.task),
+		notify.NewHandler(svc.notify),
 	}
 
 	r := chi.NewRouter()
@@ -51,7 +85,7 @@ func newRouter(cfg platform.Config, pool *pgxpool.Pool, mods modules) http.Handl
 		api.Use(platform.RequireOrigin(cfg.AppOrigin))
 		authHandler.Routes(api)
 		api.Group(func(g chi.Router) {
-			g.Use(platform.RequireSession(authSvc.ResolveSession))
+			g.Use(platform.RequireSession(svc.auth.ResolveSession))
 			for _, m := range protected {
 				m.Routes(g)
 			}

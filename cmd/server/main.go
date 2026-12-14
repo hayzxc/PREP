@@ -15,7 +15,7 @@ import (
 	"syscall"
 	"time"
 
-	"inventaris-kantor.local/internal/audit"
+	"inventaris-kantor.local/internal/file"
 	"inventaris-kantor.local/internal/org"
 	"inventaris-kantor.local/internal/platform"
 )
@@ -67,9 +67,17 @@ func serve(ctx context.Context, getenv func(string) string) error {
 	}
 	defer pool.Close()
 
+	storage, err := newStorage(cfg)
+	if err != nil {
+		return err
+	}
+	if err := storage.EnsureBucket(ctx); err != nil {
+		return fmt.Errorf("ensure bucket: %w", err)
+	}
+
 	srv := &http.Server{
 		Addr:              cfg.ListenAddr,
-		Handler:           newRouter(cfg, pool, stubModules()),
+		Handler:           newRouter(cfg, pool, storage, file.NewClamAV(cfg.ClamAVAddr)),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       2 * time.Minute,
 	}
@@ -146,9 +154,7 @@ func createAdmin(ctx context.Context, args []string, stdin io.Reader, stdout io.
 	}
 	defer pool.Close()
 
-	mods := stubModules()
-	svc := org.NewService(pool, mods.channels, mods.publisher, audit.NewService(pool))
-	user, err := svc.CreateAdmin(ctx, *name, *email, plain)
+	user, err := newServices(pool).org.CreateAdmin(ctx, *name, *email, plain)
 	if errors.Is(err, org.ErrAdminExists) {
 		return errors.New("create-admin: sudah ada admin aktif; kelola akun lewat aplikasi")
 	}

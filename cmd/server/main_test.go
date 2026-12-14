@@ -3,12 +3,14 @@ package main
 import (
 	"bytes"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 
 	"github.com/google/uuid"
 
 	"inventaris-kantor.local/internal/auth"
+	"inventaris-kantor.local/internal/file"
 	"inventaris-kantor.local/internal/org"
 	"inventaris-kantor.local/internal/platform"
 	"inventaris-kantor.local/internal/platform/apitest"
@@ -27,11 +29,24 @@ func newApp(t *testing.T) app {
 	t.Helper()
 	db := testdb.NewDB(t)
 	env := map[string]string{"DATABASE_URL": db.URL, "APP_ORIGIN": apitest.Origin}
+	for _, k := range []string{"S3_ENDPOINT", "S3_BUCKET", "S3_ACCESS_KEY", "S3_SECRET_KEY", "CLAMAV_ADDR"} {
+		env[k] = os.Getenv(k)
+	}
 	cfg, err := platform.LoadConfig(func(k string) string { return env[k] })
 	if err != nil {
 		t.Fatalf("LoadConfig: %v", err)
 	}
-	return app{db: db, router: newRouter(cfg, db.Pool, stubModules()), env: env}
+	if err := cfg.ValidateServe(); err != nil {
+		t.Fatalf("test environment incomplete (load deploy/.env): %v", err)
+	}
+	storage, err := newStorage(cfg)
+	if err != nil {
+		t.Fatalf("storage: %v", err)
+	}
+	if err := storage.EnsureBucket(t.Context()); err != nil {
+		t.Fatalf("ensure bucket: %v", err)
+	}
+	return app{db: db, router: newRouter(cfg, db.Pool, storage, file.NewClamAV(cfg.ClamAVAddr)), env: env}
 }
 
 func (a app) run(t *testing.T, stdin string, extraEnv map[string]string, args ...string) (string, error) {
