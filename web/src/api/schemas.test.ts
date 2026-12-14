@@ -1,0 +1,172 @@
+import { describe, expect, it } from 'vitest'
+import { ids } from '@/test/fixtures'
+import {
+  auditPageSchema,
+  conversationListSchema,
+  messageSchema,
+  notificationPageSchema,
+  parseServerEvent,
+  profileSchema,
+  taskDetailSchema,
+  toNotificationPage,
+  userListSchema,
+} from './schemas'
+
+describe('validasi skema respons', () => {
+  it('menerima profil yang valid', () => {
+    const result = profileSchema.safeParse({ id: ids.self, name: 'Sari', email: 'sari@kantor.test', role: 'head', division_id: ids.division })
+    expect(result.success).toBe(true)
+  })
+
+  it('menolak peran yang tidak dikenal', () => {
+    const result = profileSchema.safeParse({ id: ids.self, name: 'Sari', email: 'sari@kantor.test', role: 'root', division_id: null })
+    expect(result.success).toBe(false)
+  })
+
+  it('menolak id yang bukan UUID', () => {
+    const result = profileSchema.safeParse({ id: '42', name: 'Sari', email: 'sari@kantor.test', role: 'staff', division_id: null })
+    expect(result.success).toBe(false)
+  })
+
+  it('direktori non-admin tidak wajib memuat email', () => {
+    const result = userListSchema.safeParse({
+      items: [{ id: ids.other, name: 'Budi', role: 'staff', division_id: ids.division, is_active: true }],
+    })
+    expect(result.success).toBe(true)
+  })
+
+  it('mengubah body null dan files null pada pesan menjadi nilai kosong', () => {
+    const parsed = messageSchema.parse({
+      id: 1024,
+      conversation_id: ids.conversation,
+      sender_id: ids.other,
+      body: null,
+      reply_to: null,
+      client_msg_id: ids.file,
+      files: null,
+      created_at: '2026-12-14T04:56:00.123456Z',
+    })
+    expect(parsed.body).toBe('')
+    expect(parsed.files).toEqual([])
+  })
+
+  it('menolak pesan dengan waktu bukan RFC 3339', () => {
+    const result = messageSchema.safeParse({
+      id: 1,
+      conversation_id: ids.conversation,
+      sender_id: ids.other,
+      body: 'x',
+      reply_to: null,
+      client_msg_id: ids.file,
+      files: [],
+      created_at: '14/12/2026',
+    })
+    expect(result.success).toBe(false)
+  })
+
+  it('membaca daftar percakapan dengan jumlah belum dibaca', () => {
+    const result = conversationListSchema.parse({
+      items: [
+        {
+          id: ids.conversation,
+          type: 'division',
+          name: 'Keuangan',
+          division_id: ids.division,
+          is_default: true,
+          member_ids: [ids.self, ids.other],
+          last_read_message_id: null,
+          last_message_id: 12,
+          unread_count: 3,
+          created_at: '2026-12-14T04:56:00Z',
+        },
+      ],
+    })
+    expect(result.items[0]?.unread_count).toBe(3)
+  })
+
+  it('membaca halaman audit log dengan next_before', () => {
+    const page = auditPageSchema.parse({
+      items: [
+        {
+          id: 9,
+          actor_id: null,
+          action: 'auth.login_failed',
+          target_type: 'email',
+          target_id: 'x@kantor.test',
+          detail: { ip: '127.0.0.1' },
+          created_at: '2026-12-14T04:56:00Z',
+        },
+      ],
+      next_before: null,
+    })
+    expect(page.next_before).toBeNull()
+    expect(page.items).toHaveLength(1)
+  })
+
+  it('membaca detail tugas beserta komentar, riwayat, dan lampiran', () => {
+    const detail = taskDetailSchema.parse({
+      id: ids.task,
+      division_id: ids.division,
+      created_by: ids.self,
+      title: 'Rekap',
+      description: null,
+      priority: 'high',
+      due_at: null,
+      created_at: '2026-12-14T04:56:00Z',
+      assignees: [{ user_id: ids.other, status: 'review', updated_at: '2026-12-14T04:56:00Z' }],
+      comments: [],
+      history: [
+        {
+          id: 1,
+          assignee_id: ids.other,
+          actor_id: ids.self,
+          from_status: null,
+          to_status: 'assigned',
+          note: null,
+          created_at: '2026-12-14T04:56:00Z',
+        },
+      ],
+      files: [{ id: ids.file, original_name: 'a.pdf', size_bytes: 10 }],
+    })
+    expect(detail.assignees[0]?.status).toBe('review')
+    expect(detail.files).toHaveLength(1)
+  })
+
+  it('membuang notifikasi berjenis tidak dikenal atau payload rusak', () => {
+    const raw = notificationPageSchema.parse({
+      items: [
+        { id: ids.file, type: 'task.assigned', payload: { task_id: ids.task }, read_at: null, created_at: '2026-12-14T04:56:00Z' },
+        { id: ids.task, type: 'unknown', payload: {}, read_at: null, created_at: '2026-12-14T04:56:00Z' },
+        { id: ids.conversation, type: 'mention', payload: { conversation_id: 'x' }, read_at: null, created_at: '2026-12-14T04:56:00Z' },
+      ],
+      next_before: ids.file,
+    })
+    const page = toNotificationPage(raw)
+    expect(page.items).toHaveLength(1)
+    expect(page.items[0]?.type).toBe('task.assigned')
+    expect(page.next_before).toBe(ids.file)
+  })
+})
+
+describe('parseServerEvent', () => {
+  it('membaca event presence', () => {
+    expect(parseServerEvent({ type: 'presence', data: { user_id: ids.other, online: true } })).toEqual({
+      type: 'presence',
+      data: { user_id: ids.other, online: true },
+    })
+  })
+
+  it('membaca event task.updated', () => {
+    const event = parseServerEvent({ type: 'task.updated', data: { task_id: ids.task, user_id: ids.other, status: 'review' } })
+    expect(event?.type).toBe('task.updated')
+  })
+
+  it('mengabaikan event yang tidak dikenal', () => {
+    expect(parseServerEvent({ type: 'reaction.added', data: {} })).toBeNull()
+  })
+
+  it('mengabaikan event dengan data rusak', () => {
+    expect(parseServerEvent({ type: 'typing', data: { conversation_id: 5 } })).toBeNull()
+    expect(parseServerEvent('bukan objek')).toBeNull()
+  })
+})
