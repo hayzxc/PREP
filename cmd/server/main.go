@@ -81,6 +81,9 @@ func serve(ctx context.Context, getenv func(string) string) error {
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       2 * time.Minute,
 	}
+	if trustProxyExposed(cfg) {
+		slog.Warn("TRUST_PROXY=true while listening on a non-loopback address: make sure only the reverse proxy can reach this port, or X-Forwarded-For can bypass the per-IP login limit", "addr", cfg.ListenAddr)
+	}
 	errCh := make(chan error, 1)
 	go func() {
 		slog.Info("listening", "addr", cfg.ListenAddr, "origin", cfg.AppOrigin)

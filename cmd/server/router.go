@@ -1,8 +1,11 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"net"
 	"net/http"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -57,6 +60,47 @@ func newStorage(cfg platform.Config) (*file.S3Storage, error) {
 	return storage, nil
 }
 
+const requestReadTimeout = 30 * time.Second
+
+func noSniff(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		next.ServeHTTP(w, r)
+	})
+}
+
+func isLongLived(r *http.Request) bool {
+	return platform.IsWebSocketUpgrade(r) || (r.Method == http.MethodPost && r.URL.Path == "/api/v1/files")
+}
+
+func limitReadTime(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !isLongLived(r) {
+			err := http.NewResponseController(w).SetReadDeadline(time.Now().Add(requestReadTimeout))
+			if err != nil && !errors.Is(err, http.ErrNotSupported) {
+				platform.WriteError(w, r, fmt.Errorf("set read deadline: %w", err))
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func trustProxyExposed(cfg platform.Config) bool {
+	if !cfg.TrustProxy {
+		return false
+	}
+	host, _, err := net.SplitHostPort(cfg.ListenAddr)
+	if err != nil {
+		return true
+	}
+	if host == "localhost" {
+		return false
+	}
+	ip := net.ParseIP(host)
+	return ip == nil || !ip.IsLoopback()
+}
+
 func newRouter(cfg platform.Config, pool *pgxpool.Pool, storage file.Storage, scanner file.Scanner) http.Handler {
 	svc := newServices(pool)
 	fileSvc := file.NewService(pool, storage, scanner, file.ConfigFrom(cfg), file.Deps{
@@ -79,6 +123,8 @@ func newRouter(cfg platform.Config, pool *pgxpool.Pool, storage file.Storage, sc
 
 	r := chi.NewRouter()
 	r.Use(middleware.Recoverer)
+	r.Use(noSniff)
+	r.Use(limitReadTime)
 	r.NotFound(platform.NotFoundHandler)
 	r.MethodNotAllowed(platform.MethodNotAllowedHandler)
 	r.Route("/api/v1", func(api chi.Router) {
