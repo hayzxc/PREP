@@ -32,6 +32,8 @@ boleh_unduh(user, file) =
 ## Aturan tambahan
 
 - User nonaktif tidak bisa login. Semua sesinya dicabut dan WebSocket-nya diputus.
+- Admin tidak bisa mengubah perannya sendiri atau menonaktifkan akunnya sendiri, sehingga selalu ada admin aktif.
+- Mengubah peran user menjadi `admin` wajib mengirim `division_id: null` secara eksplisit.
 - Kepala berarti setiap user ber-`role = 'head'` di divisi itu, bukan hanya pembuat tugas.
 - Admin mengelola channel tanpa otomatis menjadi anggotanya, sehingga tidak bisa membaca isinya kecuali ditambahkan. Penambahan dicatat di audit log.
 - Bantuan lintas divisi: kepala meminta lewat DM atau channel antar divisi, lalu kepala divisi tujuan yang membuat tugas. Tidak ada fitur permintaan khusus di MVP.

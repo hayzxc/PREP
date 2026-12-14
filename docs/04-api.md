@@ -17,13 +17,21 @@ Login membuat cookie `HttpOnly`, `Secure`, `SameSite=Lax`. Masa berlaku awal 7 h
 | --- | --- | --- |
 | 400 | `validation_error` | Input salah |
 | 401 | `unauthenticated` | Tidak ada sesi |
-| 403 | `forbidden` | Boleh melihat, tidak boleh melakukan aksi |
+| 403 | `forbidden` | Boleh melihat, tidak boleh melakukan aksi; juga `Origin` tidak sah |
 | 404 | `not_found` | Tidak ada, atau tidak boleh dilihat |
 | 409 | `invalid_transition` | Perubahan status tidak sah |
 | 413 | `file_too_large` | Melebihi batas |
 | 422 | `file_rejected` | Tipe ditolak atau terdeteksi virus |
 | 429 | `rate_limited` | Terlalu banyak percobaan |
+| 405 | `method_not_allowed` | Method tidak didukung endpoint |
+| 500 | `internal_error` | Kesalahan server; detail tidak dikirim ke klien |
 | 503 | `scanner_unavailable` | ClamAV tidak bisa dihubungi |
+
+Data yang bentrok dengan data lain (email atau nama divisi yang sudah dipakai) dijawab 400 `validation_error`.
+
+## Format daftar
+
+Endpoint daftar mengembalikan `{ "items": [ ... ] }`. Endpoint dengan `before` menambah `next_before`: nilai untuk halaman berikutnya, atau `null` jika habis.
 
 ## Endpoint
 
@@ -32,7 +40,7 @@ Login membuat cookie `HttpOnly`, `Secure`, `SameSite=Lax`. Masa berlaku awal 7 h
 | `POST /auth/login` | `email`, `password` | Masuk |
 | `POST /auth/logout` | | Cabut sesi |
 | `GET /me` | | Profil sendiri |
-| `GET /users` | `division_id?` | Direktori: nama, divisi, peran |
+| `GET /users` | `division_id?` | Direktori: `id`, `name`, `role`, `division_id`, `is_active`; admin juga mendapat `email`, `created_at` |
 | `POST /users` | `name`, `email`, `password`, `role`, `division_id` | Buat akun |
 | `PATCH /users/{id}` | `name?`, `role?`, `division_id?`, `is_active?` | Ubah akun |
 | `GET /divisions` | | Daftar divisi |

@@ -30,6 +30,7 @@ Baca file ini, lalu hanya dokumen yang relevan dengan tugasmu.
 | `go run ./cmd/server migrate` | Jalankan migrasi |
 | `go run ./cmd/server serve` | Jalankan backend |
 | `npm --prefix web run dev` | Jalankan frontend |
+| `set -a; . deploy/.env; set +a` | Muat env development sebelum perintah Go dan check |
 | `scripts/check.sh` | Semua pemeriksaan |
 | `scripts/check.sh go ./internal/chat/...` | Periksa satu paket Go |
 | `scripts/check.sh web` | Periksa frontend |
