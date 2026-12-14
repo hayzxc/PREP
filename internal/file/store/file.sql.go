@@ -7,9 +7,23 @@ package store
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
+
+const getConversationType = `-- name: GetConversationType :one
+select type
+from conversations
+where id = $1
+`
+
+func (q *Queries) GetConversationType(ctx context.Context, id uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, getConversationType, id)
+	var type_ string
+	err := row.Scan(&type_)
+	return type_, err
+}
 
 const getFile = `-- name: GetFile :one
 select id, owner_id, original_name, storage_key, size_bytes, mime_type, created_at, revoked_at
@@ -31,4 +45,372 @@ func (q *Queries) GetFile(ctx context.Context, id uuid.UUID) (File, error) {
 		&i.RevokedAt,
 	)
 	return i, err
+}
+
+const getFileRecipient = `-- name: GetFileRecipient :one
+select file_id, user_id, revoked_at
+from file_recipients
+where file_id = $1 and user_id = $2
+`
+
+type GetFileRecipientParams struct {
+	FileID uuid.UUID
+	UserID uuid.UUID
+}
+
+func (q *Queries) GetFileRecipient(ctx context.Context, arg GetFileRecipientParams) (FileRecipient, error) {
+	row := q.db.QueryRow(ctx, getFileRecipient, arg.FileID, arg.UserID)
+	var i FileRecipient
+	err := row.Scan(&i.FileID, &i.UserID, &i.RevokedAt)
+	return i, err
+}
+
+const getMessageFileID = `-- name: GetMessageFileID :one
+select file_id
+from message_files
+where message_id = $1
+order by file_id
+limit 1
+`
+
+func (q *Queries) GetMessageFileID(ctx context.Context, messageID int64) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, getMessageFileID, messageID)
+	var file_id uuid.UUID
+	err := row.Scan(&file_id)
+	return file_id, err
+}
+
+const getTaskAttachAccess = `-- name: GetTaskAttachAccess :one
+select
+  exists (
+    select 1
+    from users u
+    where u.id = $1 and u.role = 'head' and u.division_id = t.division_id and u.is_active
+  ) as is_head,
+  coalesce((
+    select ta.status
+    from task_assignees ta
+    where ta.task_id = t.id and ta.user_id = $1
+  ), '')::text as assignee_status
+from tasks t
+where t.id = $2
+`
+
+type GetTaskAttachAccessParams struct {
+	UserID uuid.UUID
+	TaskID uuid.UUID
+}
+
+type GetTaskAttachAccessRow struct {
+	IsHead         bool
+	AssigneeStatus string
+}
+
+func (q *Queries) GetTaskAttachAccess(ctx context.Context, arg GetTaskAttachAccessParams) (GetTaskAttachAccessRow, error) {
+	row := q.db.QueryRow(ctx, getTaskAttachAccess, arg.UserID, arg.TaskID)
+	var i GetTaskAttachAccessRow
+	err := row.Scan(&i.IsHead, &i.AssigneeStatus)
+	return i, err
+}
+
+const hasRecipientOrChannelAccess = `-- name: HasRecipientOrChannelAccess :one
+select coalesce(exists (
+  select 1
+  from file_recipients fr
+  where fr.file_id = $1 and fr.user_id = $2 and fr.revoked_at is null
+) or exists (
+  select 1
+  from message_files mf
+  join messages m on m.id = mf.message_id
+  join conversations c on c.id = m.conversation_id
+  join conversation_members cm on cm.conversation_id = c.id
+  where mf.file_id = $1 and cm.user_id = $2 and c.type <> 'dm'
+), false)::boolean as allowed
+`
+
+type HasRecipientOrChannelAccessParams struct {
+	FileID uuid.UUID
+	UserID uuid.UUID
+}
+
+func (q *Queries) HasRecipientOrChannelAccess(ctx context.Context, arg HasRecipientOrChannelAccessParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hasRecipientOrChannelAccess, arg.FileID, arg.UserID)
+	var allowed bool
+	err := row.Scan(&allowed)
+	return allowed, err
+}
+
+const insertFile = `-- name: InsertFile :one
+insert into files (id, owner_id, original_name, storage_key, size_bytes, mime_type)
+values ($1, $2, $3, $4, $5, $6)
+returning id, owner_id, original_name, storage_key, size_bytes, mime_type, created_at, revoked_at
+`
+
+type InsertFileParams struct {
+	ID           uuid.UUID
+	OwnerID      uuid.UUID
+	OriginalName string
+	StorageKey   string
+	SizeBytes    int64
+	MimeType     string
+}
+
+func (q *Queries) InsertFile(ctx context.Context, arg InsertFileParams) (File, error) {
+	row := q.db.QueryRow(ctx, insertFile,
+		arg.ID,
+		arg.OwnerID,
+		arg.OriginalName,
+		arg.StorageKey,
+		arg.SizeBytes,
+		arg.MimeType,
+	)
+	var i File
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.OriginalName,
+		&i.StorageKey,
+		&i.SizeBytes,
+		&i.MimeType,
+		&i.CreatedAt,
+		&i.RevokedAt,
+	)
+	return i, err
+}
+
+const insertFileDownload = `-- name: InsertFileDownload :exec
+insert into file_downloads (file_id, user_id)
+values ($1, $2)
+`
+
+type InsertFileDownloadParams struct {
+	FileID uuid.UUID
+	UserID uuid.UUID
+}
+
+func (q *Queries) InsertFileDownload(ctx context.Context, arg InsertFileDownloadParams) error {
+	_, err := q.db.Exec(ctx, insertFileDownload, arg.FileID, arg.UserID)
+	return err
+}
+
+const insertFileRecipient = `-- name: InsertFileRecipient :exec
+insert into file_recipients (file_id, user_id)
+values ($1, $2)
+`
+
+type InsertFileRecipientParams struct {
+	FileID uuid.UUID
+	UserID uuid.UUID
+}
+
+func (q *Queries) InsertFileRecipient(ctx context.Context, arg InsertFileRecipientParams) error {
+	_, err := q.db.Exec(ctx, insertFileRecipient, arg.FileID, arg.UserID)
+	return err
+}
+
+const insertMessageFile = `-- name: InsertMessageFile :exec
+insert into message_files (message_id, file_id)
+values ($1, $2)
+`
+
+type InsertMessageFileParams struct {
+	MessageID int64
+	FileID    uuid.UUID
+}
+
+func (q *Queries) InsertMessageFile(ctx context.Context, arg InsertMessageFileParams) error {
+	_, err := q.db.Exec(ctx, insertMessageFile, arg.MessageID, arg.FileID)
+	return err
+}
+
+const insertTaskFile = `-- name: InsertTaskFile :exec
+insert into task_files (task_id, file_id)
+values ($1, $2)
+`
+
+type InsertTaskFileParams struct {
+	TaskID uuid.UUID
+	FileID uuid.UUID
+}
+
+func (q *Queries) InsertTaskFile(ctx context.Context, arg InsertTaskFileParams) error {
+	_, err := q.db.Exec(ctx, insertTaskFile, arg.TaskID, arg.FileID)
+	return err
+}
+
+const listActiveUserIDs = `-- name: ListActiveUserIDs :many
+select id
+from users
+where id = any($1::uuid[]) and is_active
+`
+
+func (q *Queries) ListActiveUserIDs(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listActiveUserIDs, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listFileDownloads = `-- name: ListFileDownloads :many
+select user_id, downloaded_at
+from file_downloads
+where file_id = $1
+order by id
+`
+
+type ListFileDownloadsRow struct {
+	UserID       uuid.UUID
+	DownloadedAt time.Time
+}
+
+func (q *Queries) ListFileDownloads(ctx context.Context, fileID uuid.UUID) ([]ListFileDownloadsRow, error) {
+	rows, err := q.db.Query(ctx, listFileDownloads, fileID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListFileDownloadsRow
+	for rows.Next() {
+		var i ListFileDownloadsRow
+		if err := rows.Scan(&i.UserID, &i.DownloadedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listFileMessageIDs = `-- name: ListFileMessageIDs :many
+select message_id
+from message_files
+where file_id = $1
+order by message_id
+`
+
+func (q *Queries) ListFileMessageIDs(ctx context.Context, fileID uuid.UUID) ([]int64, error) {
+	rows, err := q.db.Query(ctx, listFileMessageIDs, fileID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var message_id int64
+		if err := rows.Scan(&message_id); err != nil {
+			return nil, err
+		}
+		items = append(items, message_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listFileRecipients = `-- name: ListFileRecipients :many
+select user_id, revoked_at
+from file_recipients
+where file_id = $1
+order by user_id
+`
+
+type ListFileRecipientsRow struct {
+	UserID    uuid.UUID
+	RevokedAt *time.Time
+}
+
+func (q *Queries) ListFileRecipients(ctx context.Context, fileID uuid.UUID) ([]ListFileRecipientsRow, error) {
+	rows, err := q.db.Query(ctx, listFileRecipients, fileID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListFileRecipientsRow
+	for rows.Next() {
+		var i ListFileRecipientsRow
+		if err := rows.Scan(&i.UserID, &i.RevokedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listFileTaskIDs = `-- name: ListFileTaskIDs :many
+select task_id
+from task_files
+where file_id = $1
+order by task_id
+`
+
+func (q *Queries) ListFileTaskIDs(ctx context.Context, fileID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listFileTaskIDs, fileID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var task_id uuid.UUID
+		if err := rows.Scan(&task_id); err != nil {
+			return nil, err
+		}
+		items = append(items, task_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const revokeFile = `-- name: RevokeFile :execrows
+update files
+set revoked_at = now()
+where id = $1 and revoked_at is null
+`
+
+func (q *Queries) RevokeFile(ctx context.Context, id uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeFile, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const revokeFileRecipient = `-- name: RevokeFileRecipient :execrows
+update file_recipients
+set revoked_at = now()
+where file_id = $1 and user_id = $2 and revoked_at is null
+`
+
+type RevokeFileRecipientParams struct {
+	FileID uuid.UUID
+	UserID uuid.UUID
+}
+
+func (q *Queries) RevokeFileRecipient(ctx context.Context, arg RevokeFileRecipientParams) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeFileRecipient, arg.FileID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
