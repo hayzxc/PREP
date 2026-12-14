@@ -1,0 +1,96 @@
+package platform
+
+import (
+	"errors"
+	"fmt"
+	"net/url"
+	"strconv"
+	"strings"
+)
+
+type Config struct {
+	DatabaseURL string
+	AppOrigin   string
+	ListenAddr  string
+	TrustProxy  bool
+	S3Endpoint  string
+	S3Bucket    string
+	S3AccessKey string
+	S3SecretKey string
+	ClamAVAddr  string
+	MaxUploadMB int64
+}
+
+const (
+	defaultListenAddr  = "127.0.0.1:8080"
+	defaultMaxUploadMB = 100
+)
+
+func LoadConfig(getenv func(string) string) (Config, error) {
+	cfg := Config{
+		DatabaseURL: strings.TrimSpace(getenv("DATABASE_URL")),
+		ListenAddr:  strings.TrimSpace(getenv("LISTEN_ADDR")),
+		S3Endpoint:  strings.TrimSpace(getenv("S3_ENDPOINT")),
+		S3Bucket:    strings.TrimSpace(getenv("S3_BUCKET")),
+		S3AccessKey: getenv("S3_ACCESS_KEY"),
+		S3SecretKey: getenv("S3_SECRET_KEY"),
+		ClamAVAddr:  strings.TrimSpace(getenv("CLAMAV_ADDR")),
+		MaxUploadMB: defaultMaxUploadMB,
+	}
+	if cfg.DatabaseURL == "" {
+		return Config{}, errors.New("config: DATABASE_URL is required")
+	}
+	if cfg.ListenAddr == "" {
+		cfg.ListenAddr = defaultListenAddr
+	}
+	if raw := strings.TrimSpace(getenv("APP_ORIGIN")); raw != "" {
+		origin, err := NormalizeOrigin(raw)
+		if err != nil {
+			return Config{}, fmt.Errorf("config: APP_ORIGIN: %w", err)
+		}
+		cfg.AppOrigin = origin
+	}
+	if raw := strings.TrimSpace(getenv("TRUST_PROXY")); raw != "" {
+		v, err := strconv.ParseBool(raw)
+		if err != nil {
+			return Config{}, fmt.Errorf("config: TRUST_PROXY: %w", err)
+		}
+		cfg.TrustProxy = v
+	}
+	if raw := strings.TrimSpace(getenv("MAX_UPLOAD_MB")); raw != "" {
+		v, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil {
+			return Config{}, fmt.Errorf("config: MAX_UPLOAD_MB: %w", err)
+		}
+		if v <= 0 {
+			return Config{}, errors.New("config: MAX_UPLOAD_MB must be positive")
+		}
+		cfg.MaxUploadMB = v
+	}
+	return cfg, nil
+}
+
+func (c Config) ValidateServe() error {
+	if c.AppOrigin == "" {
+		return errors.New("config: APP_ORIGIN is required")
+	}
+	return nil
+}
+
+func NormalizeOrigin(raw string) (string, error) {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return "", fmt.Errorf("parse origin: %w", err)
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return "", errors.New("origin scheme must be http or https")
+	}
+	if u.Host == "" || u.User != nil || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" {
+		return "", errors.New("origin must be scheme://host[:port]")
+	}
+	return strings.ToLower(u.Scheme + "://" + u.Host), nil
+}
+
+func NormalizeEmail(email string) string {
+	return strings.ToLower(strings.TrimSpace(email))
+}

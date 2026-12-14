@@ -1,0 +1,27 @@
+-- name: GetLoginUser :one
+select id, password_hash, is_active
+from users
+where email = $1;
+
+-- name: CreateSession :exec
+insert into sessions (id, user_id, token_hash, expires_at)
+values ($1, $2, $3, $4);
+
+-- name: GetSessionActor :one
+select u.id, u.division_id, u.role
+from sessions s
+join users u on u.id = s.user_id
+where s.token_hash = $1
+  and s.revoked_at is null
+  and s.expires_at > now()
+  and u.is_active;
+
+-- name: RevokeSession :exec
+update sessions
+set revoked_at = now()
+where token_hash = $1 and revoked_at is null;
+
+-- name: GetProfile :one
+select id, name, email, role, division_id
+from users
+where id = $1;
