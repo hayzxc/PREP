@@ -6,6 +6,7 @@ import {
   getFile,
   getTask,
   listAuditLogs,
+  listAllChannels,
   listConversations,
   listDivisions,
   listNotifications,
@@ -20,6 +21,7 @@ export const queryKeys = {
   users: ['users'] as const,
   divisions: ['divisions'] as const,
   conversations: ['conversations'] as const,
+  adminChannels: ['admin-channels'] as const,
   tasks: ['tasks'] as const,
   taskList: (scope: TaskScope) => ['tasks', 'list', scope] as const,
   task: (id: string) => ['tasks', 'detail', id] as const,
@@ -94,12 +96,17 @@ export function useConversations() {
   return useQuery({ queryKey: queryKeys.conversations, queryFn: listConversations })
 }
 
+export function useAdminChannels(enabled: boolean) {
+  return useQuery({ queryKey: queryKeys.adminChannels, queryFn: listAllChannels, enabled })
+}
+
 export function useTaskList(scope: TaskScope, enabled: boolean) {
   return useQuery({ queryKey: queryKeys.taskList(scope), queryFn: () => listTasks(scope), enabled })
 }
 
 export function useTask(taskId: string | null) {
   return useQuery({
+    staleTime: 0,
     queryKey: queryKeys.task(taskId ?? ''),
     queryFn: () => getTask(taskId ?? ''),
     enabled: taskId !== null,

@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, setTransportForTest, type ApiRequest } from '@/api/client'
 import { createAppQueryClient } from '@/api/queries'
@@ -51,6 +52,89 @@ describe('perlakuan 401', () => {
     render(<App client={createAppQueryClient()} />)
     expect(await screen.findByText('Sesi Anda berakhir. Silakan masuk kembali.')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Masuk' })).toBeTruthy()
+  })
+})
+
+class RecordingSocket {
+  static instances: RecordingSocket[] = []
+  static openOnCreate = true
+  onopen: ((event: Event) => void) | null = null
+  onclose: ((event: CloseEvent) => void) | null = null
+  onmessage: ((event: MessageEvent) => void) | null = null
+  onerror: ((event: Event) => void) | null = null
+  readyState = 0
+  closedByClient = false
+
+  constructor() {
+    RecordingSocket.instances.push(this)
+    setTimeout(() => {
+      if (RecordingSocket.openOnCreate) {
+        this.readyState = 1
+        this.onopen?.(new Event('open'))
+      } else {
+        this.readyState = 3
+        this.onclose?.(new CloseEvent('close', { code: 1006 }))
+      }
+    }, 0)
+  }
+
+  send(): void {
+    this.readyState = 1
+  }
+
+  close(): void {
+    this.closedByClient = true
+    this.readyState = 3
+  }
+}
+
+function emptyList(req: ApiRequest) {
+  return req.path === '/notifications' ? { items: [], next_before: null } : { items: [] }
+}
+
+describe('WebSocket dan sesi', () => {
+  it('logout menutup WebSocket sebelum sesi dicabut dan tidak menyambung ulang', async () => {
+    RecordingSocket.instances = []
+    RecordingSocket.openOnCreate = true
+    vi.stubGlobal('WebSocket', RecordingSocket)
+    let loggedOut = false
+    let socketClosedAtLogout: boolean | null = null
+    setTransportForTest((req) => {
+      if (req.path === '/auth/logout') {
+        socketClosedAtLogout = RecordingSocket.instances.every((socket) => socket.closedByClient)
+        loggedOut = true
+        return Promise.resolve({ status: 204, body: null })
+      }
+      if (req.path === '/me') {
+        return Promise.resolve(loggedOut ? unauthenticated : { status: 200, body: profile })
+      }
+      return Promise.resolve({ status: 200, body: emptyList(req) })
+    })
+    render(<App client={createAppQueryClient()} />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Keluar' }))
+    expect(await screen.findByRole('button', { name: 'Masuk' })).toBeTruthy()
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(socketClosedAtLogout).toBe(true)
+    expect(RecordingSocket.instances).toHaveLength(1)
+    expect(screen.queryByText('Sesi Anda berakhir. Silakan masuk kembali.')).toBeNull()
+  })
+
+  it('upgrade WebSocket yang ditolak karena sesi habis mengarahkan ke halaman masuk', async () => {
+    RecordingSocket.instances = []
+    RecordingSocket.openOnCreate = false
+    vi.stubGlobal('WebSocket', RecordingSocket)
+    let meCalls = 0
+    setTransportForTest((req) => {
+      if (req.path === '/me') {
+        meCalls += 1
+        return Promise.resolve(meCalls === 1 ? { status: 200, body: profile } : unauthenticated)
+      }
+      return Promise.resolve({ status: 200, body: emptyList(req) })
+    })
+    render(<App client={createAppQueryClient()} />)
+    expect(await screen.findByText('Sesi Anda berakhir. Silakan masuk kembali.')).toBeTruthy()
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(RecordingSocket.instances).toHaveLength(1)
   })
 })
 

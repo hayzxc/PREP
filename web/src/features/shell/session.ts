@@ -1,5 +1,4 @@
 import type { QueryClient } from '@tanstack/react-query'
-import { mockEnabled } from '@/api/config'
 import { queryKeys } from '@/api/queries'
 import { useChatStore } from '@/stores/chat'
 import { useNavStore } from '@/stores/nav'
@@ -15,9 +14,4 @@ export function discardSessionData(client: QueryClient): void {
   useNavStore.getState().reset()
   useUploadsStore.getState().reset()
   client.removeQueries({ predicate: (query) => query.queryKey[0] !== queryKeys.me[0] })
-  if (import.meta.env.VITE_API_MOCK === 'true' && mockEnabled) {
-    void import('@/api/mock/server').then((mock) => {
-      mock.resetMockState()
-    })
-  }
 }

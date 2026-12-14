@@ -161,6 +161,13 @@ describe('parseServerEvent', () => {
     expect(event?.type).toBe('task.updated')
   })
 
+  it('membaca event conversation.updated', () => {
+    expect(parseServerEvent({ type: 'conversation.updated', data: { conversation_id: ids.conversation } })).toEqual({
+      type: 'conversation.updated',
+      data: { conversation_id: ids.conversation },
+    })
+  })
+
   it('mengabaikan event yang tidak dikenal', () => {
     expect(parseServerEvent({ type: 'reaction.added', data: {} })).toBeNull()
   })

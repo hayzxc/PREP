@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { lazy, Suspense } from 'react'
 import { logout } from '@/api/endpoints'
+import { ApiError } from '@/api/client'
 import { describeError } from '@/api/errors'
 import type { Profile } from '@/api/schemas'
 import { Button } from '@/components/ui/button'
@@ -8,7 +9,7 @@ import { FileDialog } from '@/features/files/FileDialog'
 import { NotificationBell } from '@/features/notifications/NotificationBell'
 import { roleLabels } from '@/lib/format'
 import type { ConnectionStatus } from '@/realtime/connection'
-import { useRealtime } from '@/realtime/useRealtime'
+import { resumeRealtime, stopRealtime, useRealtime } from '@/realtime/useRealtime'
 import { useChatStore } from '@/stores/chat'
 import { useNavStore } from '@/stores/nav'
 import { toastError } from '@/stores/toast'
@@ -36,11 +37,17 @@ export function Shell({ me }: { me: Profile }) {
   useRealtime(me.id)
 
   const signOut = useMutation({
-    mutationFn: logout,
+    mutationFn: async () => {
+      stopRealtime()
+      await logout()
+    },
     onSuccess: () => {
       endSession(client)
     },
     onError: (error) => {
+      if (!(error instanceof ApiError && error.status === 401)) {
+        resumeRealtime()
+      }
       toastError(describeError(error))
     },
   })
@@ -81,7 +88,7 @@ export function Shell({ me }: { me: Profile }) {
           {current === 'chat' ? <ChatPage me={me} /> : null}
           {current === 'tasks' ? <TasksPage me={me} /> : null}
           {current === 'files' ? <FilesPage me={me} /> : null}
-          {current === 'admin' && me.role === 'admin' ? <AdminPage selfId={me.id} /> : null}
+          {current === 'admin' && me.role === 'admin' ? <AdminPage me={me} /> : null}
         </Suspense>
       </main>
       <FileDialog selfId={me.id} />

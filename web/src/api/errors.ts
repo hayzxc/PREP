@@ -13,7 +13,7 @@ const fallbackMessages: Record<string, string> = {
   forbidden: 'Anda tidak punya izin untuk aksi ini.',
   not_found: 'Data tidak ditemukan atau Anda tidak punya akses.',
   invalid_transition: 'Status tidak bisa diubah.',
-  file_rejected: 'File ditolak: tipe file tidak diizinkan atau terdeteksi virus.',
+  file_rejected: 'File ditolak karena terdeteksi virus.',
   method_not_allowed: 'Aksi ini tidak didukung server.',
 }
 

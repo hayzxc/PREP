@@ -97,6 +97,11 @@ export async function listConversations() {
   return res.items
 }
 
+export async function listAllChannels() {
+  const res = await apiJson(conversationListSchema, { method: 'GET', path: '/conversations', query: { scope: 'all' } })
+  return res.items
+}
+
 export function createDirectMessage(userId: string) {
   return apiJson(conversationSchema, {
     method: 'POST',
@@ -109,6 +114,7 @@ export interface CreateChannelInput {
   type: 'division' | 'cross'
   name: string
   member_ids: string[]
+  division_id?: string
 }
 
 export function createChannel(input: CreateChannelInput) {

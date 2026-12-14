@@ -60,6 +60,10 @@ export function handleServerEvent(event: ServerEvent, client: QueryClient, selfI
     case 'presence':
       chat.setPresence(event.data.user_id, event.data.online)
       return
+    case 'conversation.updated':
+      invalidate(client, queryKeys.conversations)
+      invalidate(client, queryKeys.adminChannels)
+      return
     case 'file.received':
       invalidate(client, queryKeys.notifications)
       showBrowserNotification(

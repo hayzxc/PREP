@@ -1,3 +1,4 @@
+import type { CreateChannelInput } from '@/api/endpoints'
 import type { Conversation, Profile, Role, User } from '@/api/schemas'
 
 export type ChannelType = 'division' | 'cross'
@@ -5,7 +6,7 @@ export type ChannelType = 'division' | 'cross'
 export function channelTypesFor(role: Role): ChannelType[] {
   switch (role) {
     case 'admin':
-      return ['cross']
+      return ['division', 'cross']
     case 'head':
       return ['division', 'cross']
     case 'staff':
@@ -29,7 +30,11 @@ export function canManageMembers(actor: Pick<Profile, 'role' | 'division_id'>, c
 }
 
 export function eligibleMembers(users: User[], type: ChannelType, divisionId: string | null): User[] {
-  return users.filter((user) => user.is_active && (type === 'cross' || (divisionId !== null && user.division_id === divisionId)))
+  return users.filter(
+    (user) =>
+      user.is_active &&
+      (type === 'cross' || user.role === 'admin' || (divisionId !== null && user.division_id === divisionId)),
+  )
 }
 
 export function conversationTitle(conversation: Conversation, selfId: string, nameOf: (id: string) => string): string {
@@ -45,4 +50,36 @@ export function dmPartner(conversation: Conversation, selfId: string): string | 
     return null
   }
   return conversation.member_ids.find((id) => id !== selfId) ?? null
+}
+
+export function channelDivisionFor(
+  actor: Pick<Profile, 'role' | 'division_id'>,
+  type: ChannelType,
+  chosenDivisionId: string | null,
+): string | null {
+  if (type === 'cross') {
+    return null
+  }
+  return actor.role === 'admin' ? chosenDivisionId : actor.division_id
+}
+
+export function buildChannelInput(
+  actor: Pick<Profile, 'role' | 'division_id'>,
+  type: ChannelType,
+  name: string,
+  memberIds: string[],
+  chosenDivisionId: string | null,
+): CreateChannelInput | string {
+  const trimmed = name.trim()
+  if (trimmed === '') {
+    return 'Nama channel wajib diisi.'
+  }
+  const base: CreateChannelInput = { type, name: trimmed, member_ids: memberIds }
+  if (type === 'cross' || actor.role !== 'admin') {
+    return base
+  }
+  if (chosenDivisionId === null) {
+    return 'Pilih divisi untuk channel divisi.'
+  }
+  return { ...base, division_id: chosenDivisionId }
 }

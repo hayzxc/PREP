@@ -16,7 +16,7 @@ import { toastError } from '@/stores/toast'
 import { useUploadsStore } from '@/stores/uploads'
 import { StatusActions } from './StatusActions'
 import { EditTaskDialog, RevisionDialog } from './TaskDialogs'
-import { assigneeOverdue, canAttachToTask, isHeadOfTask, type StatusAction } from './transitions'
+import { assigneeOverdue, canAttachToTask, canEditTask, TASK_LIMITS, type StatusAction } from './transitions'
 
 interface TaskDetailProps {
   taskId: string
@@ -78,7 +78,7 @@ export function TaskDetail({ taskId, me, nameOf }: TaskDetailProps) {
     )
   }
   const detail = task.data
-  const head = isHeadOfTask(actor, detail)
+  const editable = canEditTask(actor, detail)
   const now = new Date()
 
   function act(assignee: TaskAssignee, action: StatusAction) {
@@ -126,7 +126,7 @@ export function TaskDetail({ taskId, me, nameOf }: TaskDetailProps) {
             Dibuat {nameOf(detail.created_by)} pada {formatDateTime(detail.created_at)}
           </p>
         </div>
-        {head ? (
+        {editable ? (
           <Button
             size="sm"
             variant="outline"
@@ -220,6 +220,7 @@ export function TaskDetail({ taskId, me, nameOf }: TaskDetailProps) {
         <form className="space-y-2" onSubmit={submitComment}>
           <Textarea
             aria-label="Tulis komentar"
+            maxLength={TASK_LIMITS.comment}
             placeholder="Tulis komentar"
             value={comment}
             onChange={(event) => {

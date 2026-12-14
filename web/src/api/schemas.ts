@@ -289,11 +289,14 @@ export const typingEventSchema = z.object({ conversation_id: id, user_id: id })
 
 export const presenceEventSchema = z.object({ user_id: id, online: z.boolean() })
 
+export const conversationUpdatedEventSchema = z.object({ conversation_id: id })
+
 export type ServerEvent =
   | { type: 'message.new'; data: Message }
   | { type: 'message.read'; data: z.infer<typeof messageReadEventSchema> }
   | { type: 'typing'; data: z.infer<typeof typingEventSchema> }
   | { type: 'presence'; data: z.infer<typeof presenceEventSchema> }
+  | { type: 'conversation.updated'; data: z.infer<typeof conversationUpdatedEventSchema> }
   | { type: 'file.received'; data: z.infer<typeof fileReceivedPayloadSchema> }
   | { type: 'task.assigned'; data: z.infer<typeof taskAssignedPayloadSchema> }
   | { type: 'task.updated'; data: z.infer<typeof taskUpdatedPayloadSchema> }
@@ -321,6 +324,10 @@ export function parseServerEvent(raw: unknown): ServerEvent | null {
     }
     case 'presence': {
       const parsed = presenceEventSchema.safeParse(data)
+      return parsed.success ? { type, data: parsed.data } : null
+    }
+    case 'conversation.updated': {
+      const parsed = conversationUpdatedEventSchema.safeParse(data)
       return parsed.success ? { type, data: parsed.data } : null
     }
     case 'file.received': {

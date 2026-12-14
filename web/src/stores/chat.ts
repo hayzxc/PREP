@@ -27,6 +27,7 @@ interface ChatState {
   setTyping: (conversationId: string, userId: string, until: number) => void
   pruneTyping: (now: number) => void
   setPresence: (userId: string, online: boolean) => void
+  resetPresence: () => void
   setConnection: (status: ConnectionStatus) => void
   reset: () => void
 }
@@ -150,6 +151,9 @@ export const useChatStore = create<ChatState>()((set) => ({
   },
   setPresence: (userId, online) => {
     set((state) => ({ presence: { ...state.presence, [userId]: online } }))
+  },
+  resetPresence: () => {
+    set({ presence: {} })
   },
   setConnection: (status) => {
     set({ connection: status })

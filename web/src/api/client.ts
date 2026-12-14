@@ -1,5 +1,5 @@
 import type { z } from 'zod'
-import { API_BASE, isMockedPath } from './config'
+import { API_BASE } from './config'
 import { errorBodySchema, parseJson } from './schemas'
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
@@ -95,25 +95,14 @@ export const fetchTransport: Transport = async (req) => {
   return { status: res.status, body: parseJson(text) }
 }
 
-const mockTransport: Transport = async (req) => {
-  const mock = await import('./mock/server')
-  return mock.handleMockRequest(req, fetchTransport)
-}
-
 let transportOverride: Transport | null = null
 
 export function setTransportForTest(transport: Transport | null): void {
   transportOverride = transport
 }
 
-function pickTransport(path: string): Transport {
-  if (transportOverride) {
-    return transportOverride
-  }
-  if (import.meta.env.VITE_API_MOCK === 'true' && isMockedPath(path)) {
-    return mockTransport
-  }
-  return fetchTransport
+function pickTransport(): Transport {
+  return transportOverride ?? fetchTransport
 }
 
 let unauthenticatedHandler: (() => void) | null = null
@@ -134,7 +123,7 @@ export function toApiError(res: ApiResponse): ApiError {
 async function send(req: ApiRequest): Promise<ApiResponse> {
   let res: ApiResponse
   try {
-    res = await pickTransport(req.path)(req)
+    res = await pickTransport()(req)
   } catch {
     throw new NetworkError()
   }

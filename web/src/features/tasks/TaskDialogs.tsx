@@ -12,6 +12,7 @@ import { Label } from '@/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
 import { fromDateTimeLocal, priorityLabels, toDateTimeLocal } from '@/lib/format'
+import { TASK_LIMITS } from './transitions'
 
 interface TaskFieldsProps {
   title: string
@@ -32,7 +33,7 @@ function TaskFields({ title, setTitle, description, setDescription, priority, se
         <Input
           id="task-title"
           required
-          maxLength={200}
+          maxLength={TASK_LIMITS.title}
           value={title}
           onChange={(event) => {
             setTitle(event.target.value)
@@ -43,6 +44,7 @@ function TaskFields({ title, setTitle, description, setDescription, priority, se
         <Label htmlFor="task-description">Deskripsi</Label>
         <Textarea
           id="task-description"
+          maxLength={TASK_LIMITS.description}
           value={description}
           onChange={(event) => {
             setDescription(event.target.value)
@@ -298,6 +300,7 @@ export function RevisionDialog({ assigneeName, pending, error, onSubmit, onClose
             <Label htmlFor="revision-note">Catatan revisi</Label>
             <Textarea
               id="revision-note"
+              maxLength={TASK_LIMITS.note}
               required
               value={note}
               onChange={(event) => {

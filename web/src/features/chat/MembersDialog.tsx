@@ -34,12 +34,14 @@ export function MembersDialog({ conversation, me, byId, onClose }: MembersDialog
     onSuccess: () => {
       setCandidate('')
       void client.invalidateQueries({ queryKey: queryKeys.conversations })
+      void client.invalidateQueries({ queryKey: queryKeys.adminChannels })
     },
   })
   const remove = useMutation({
     mutationFn: (userId: string) => removeConversationMember(conversation.id, userId),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: queryKeys.conversations })
+      void client.invalidateQueries({ queryKey: queryKeys.adminChannels })
     },
   })
 

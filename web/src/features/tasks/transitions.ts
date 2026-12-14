@@ -75,3 +75,14 @@ export function canAttachToTask(actor: TaskActor, task: Pick<Task, 'division_id'
   const own = task.assignees.find((assignee) => assignee.user_id === actor.id)
   return own !== undefined && !isFinal(own.status)
 }
+
+export const TASK_LIMITS = {
+  title: 200,
+  description: 10000,
+  note: 2000,
+  comment: 5000,
+} as const
+
+export function canEditTask(actor: TaskActor, task: Pick<Task, 'division_id' | 'assignees'>): boolean {
+  return isHeadOfTask(actor, task) && task.assignees.some((assignee) => !isFinal(assignee.status))
+}

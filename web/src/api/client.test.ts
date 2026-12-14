@@ -65,7 +65,7 @@ describe('pesan error berbahasa Indonesia', () => {
 
   it('422 file ditolak', () => {
     expect(describeError(new ApiError(422, 'file_rejected', 'File ditolak.', true))).toBe(
-      'File ditolak: tipe file tidak diizinkan atau terdeteksi virus.',
+      'File ditolak karena terdeteksi virus.',
     )
   })
 

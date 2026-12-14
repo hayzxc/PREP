@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { TaskStatus } from '@/api/schemas'
 import { ids } from '@/test/fixtures'
-import { availableActions, canAttachToTask, isOverdue, type TaskActor } from './transitions'
+import { availableActions, canAttachToTask, canEditTask, isOverdue, type TaskActor } from './transitions'
 
 const statuses: TaskStatus[] = ['assigned', 'in_progress', 'review', 'done', 'cancelled']
 const task = { division_id: ids.division }
@@ -96,5 +96,24 @@ describe('canAttachToTask', () => {
   it('kepala divisi lain dan admin tidak boleh melampirkan', () => {
     expect(canAttachToTask(otherHead, { division_id: ids.division, assignees: [] })).toBe(false)
     expect(canAttachToTask(admin, { division_id: ids.division, assignees: [] })).toBe(false)
+  })
+})
+
+describe('canEditTask', () => {
+  const row = (status: TaskStatus) => ({ user_id: ids.other, status, updated_at: '2026-12-14T04:56:00Z' })
+
+  it('kepala divisi boleh mengubah tugas yang masih punya penerima aktif', () => {
+    expect(canEditTask(head, { division_id: ids.division, assignees: [row('done'), row('review')] })).toBe(true)
+  })
+
+  it('tombol ubah disembunyikan bila semua penerima sudah final', () => {
+    expect(canEditTask(head, { division_id: ids.division, assignees: [row('done'), row('cancelled')] })).toBe(false)
+  })
+
+  it('staff, admin, dan kepala divisi lain tidak bisa mengubah tugas', () => {
+    const task = { division_id: ids.division, assignees: [row('assigned')] }
+    expect(canEditTask(staff, task)).toBe(false)
+    expect(canEditTask(admin, task)).toBe(false)
+    expect(canEditTask(otherHead, task)).toBe(false)
   })
 })

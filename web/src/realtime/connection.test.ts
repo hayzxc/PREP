@@ -60,7 +60,7 @@ class FakeScheduler implements Scheduler {
   }
 }
 
-function setup() {
+function setup(checkSession?: () => Promise<boolean>) {
   const sockets: FakeSocket[] = []
   const scheduler = new FakeScheduler()
   const opens: boolean[] = []
@@ -76,6 +76,7 @@ function setup() {
     onOpen: (reconnected) => opens.push(reconnected),
     onStatus: (status) => statuses.push(status),
     scheduler,
+    checkSession,
     backoff: { baseMs: 1000, maxMs: 30000, random: () => 1 },
   })
   const socketAt = (index: number) => {
@@ -159,6 +160,53 @@ describe('RealtimeConnection', () => {
     socketAt(0).open()
     expect(connection.send({ type: 'typing', data: { conversation_id: ids.conversation } })).toBe(true)
     expect(socketAt(0).sent).toEqual([JSON.stringify({ type: 'typing', data: { conversation_id: ids.conversation } })])
+  })
+})
+
+describe('pemeriksaan sesi setelah koneksi tertutup', () => {
+  const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+  it('tidak menyambung ulang bila sesi sudah tidak berlaku, misalnya setelah logout atau upgrade ditolak 401', async () => {
+    const { connection, sockets, socketAt, scheduler, statuses } = setup(() => Promise.resolve(false))
+    connection.start()
+    socketAt(0).drop()
+    await flush()
+    expect(scheduler.pending).toHaveLength(0)
+    expect(sockets).toHaveLength(1)
+    expect(statuses.at(-1)).toBe('stopped')
+  })
+
+  it('menyambung ulang bila sesi masih berlaku', async () => {
+    const { connection, socketAt, scheduler } = setup(() => Promise.resolve(true))
+    connection.start()
+    socketAt(0).open()
+    socketAt(0).drop()
+    await flush()
+    expect(scheduler.runNext()).toBe(1000)
+  })
+
+  it('tetap menyambung ulang bila pemeriksaan sesi gagal karena jaringan', async () => {
+    const { connection, socketAt, scheduler } = setup(() => Promise.reject(new Error('offline')))
+    connection.start()
+    socketAt(0).drop()
+    await flush()
+    expect(scheduler.pending).toHaveLength(1)
+  })
+
+  it('stop saat pemeriksaan sesi berjalan membatalkan sambung ulang', async () => {
+    let resolve: (value: boolean) => void = () => undefined
+    const { connection, socketAt, scheduler } = setup(
+      () =>
+        new Promise<boolean>((done) => {
+          resolve = done
+        }),
+    )
+    connection.start()
+    socketAt(0).drop()
+    connection.stop()
+    resolve(true)
+    await flush()
+    expect(scheduler.pending).toHaveLength(0)
   })
 })
 

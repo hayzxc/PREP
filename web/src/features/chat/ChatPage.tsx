@@ -32,6 +32,13 @@ export function ChatPage({ me }: { me: Profile }) {
   }, [pruneTyping])
 
   const list = conversations.data ?? []
+  const activeMissing = conversations.isSuccess && activeId !== null && !list.some((conversation) => conversation.id === activeId)
+  useEffect(() => {
+    if (activeMissing) {
+      setActive(null)
+    }
+  }, [activeMissing, setActive])
+
   const active = list.find((conversation) => conversation.id === activeId) ?? null
   const channels = list.filter((conversation) => conversation.type !== 'dm')
   const directs = list.filter((conversation) => conversation.type === 'dm')

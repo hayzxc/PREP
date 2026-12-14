@@ -28,7 +28,7 @@ export interface ConnectionOptions {
   onEvent: (event: ServerEvent) => void
   onOpen: (reconnected: boolean) => void
   onStatus: (status: ConnectionStatus) => void
-  onDisconnect?: () => void
+  checkSession?: () => Promise<boolean>
   scheduler?: Scheduler
   backoff?: BackoffOptions
 }
@@ -129,9 +129,26 @@ export class RealtimeConnection {
         return
       }
       this.socket = null
-      this.options.onDisconnect?.()
-      this.scheduleReconnect()
+      this.afterClose()
     }
+  }
+
+  private afterClose(): void {
+    const check = this.options.checkSession
+    if (!check) {
+      this.scheduleReconnect()
+      return
+    }
+    this.options.onStatus('reconnecting')
+    void check()
+      .catch(() => true)
+      .then((valid) => {
+        if (valid) {
+          this.scheduleReconnect()
+        } else {
+          this.stop()
+        }
+      })
   }
 
   private scheduleReconnect(): void {
