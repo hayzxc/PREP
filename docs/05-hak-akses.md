@@ -36,7 +36,8 @@ boleh_unduh(user, file) =
 - Mengubah peran user menjadi `admin` wajib mengirim `division_id: null` secara eksplisit.
 - Kepala berarti setiap user ber-`role = 'head'` di divisi itu, bukan hanya pembuat tugas.
 - Channel divisi otomatis (`is_default`) dibuat saat divisi dibuat dan anggotanya diatur sistem: semua user divisi itu. Anggotanya tidak bisa diubah lewat API.
-- Channel divisi tambahan dibuat admin atau kepala divisi itu. Anggotanya hanya user divisi itu, dipilih manual.
+- Channel divisi tambahan dibuat admin atau kepala divisi itu. Anggotanya dipilih manual dari user divisi itu; admin hanya masuk jika ditambahkan.
+- Pindah divisi atau menjadi admin mengeluarkan user dari semua channel divisi lamanya.
 - Lampiran tugas boleh ditambahkan oleh kepala divisi tugas itu dan oleh staff penerimanya selama status penerima itu belum `done` atau `cancelled`.
 - Pencabutan file hanya oleh pemiliknya. Pencabutan tidak menghapus objek di penyimpanan.
 - Admin mengelola channel tanpa otomatis menjadi anggotanya, sehingga tidak bisa membaca isinya kecuali ditambahkan. Penambahan dicatat di audit log.
