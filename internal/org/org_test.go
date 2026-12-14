@@ -30,24 +30,46 @@ type channelCall struct {
 	inTx       bool
 }
 
-type spyChannels struct {
-	mu      sync.Mutex
-	ensured []channelCall
-	synced  []channelCall
+type announceCall struct {
+	conversations []uuid.UUID
+	alsoNotify    []uuid.UUID
 }
 
-func (s *spyChannels) EnsureChannel(_ context.Context, tx pgx.Tx, divisionID uuid.UUID, name string) error {
+type spyChannels struct {
+	mu        sync.Mutex
+	ensured   []channelCall
+	synced    []channelCall
+	announced []announceCall
+	channelID uuid.UUID
+	changed   []uuid.UUID
+	syncErr   error
+}
+
+func newSpyChannels() *spyChannels {
+	return &spyChannels{channelID: uuid.New(), changed: []uuid.UUID{uuid.New(), uuid.New()}}
+}
+
+func (s *spyChannels) EnsureChannel(_ context.Context, tx pgx.Tx, divisionID uuid.UUID, name string) (uuid.UUID, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.ensured = append(s.ensured, channelCall{divisionID: &divisionID, name: name, inTx: tx != nil})
-	return nil
+	return s.channelID, nil
 }
 
-func (s *spyChannels) SyncMember(_ context.Context, tx pgx.Tx, userID uuid.UUID, divisionID *uuid.UUID) error {
+func (s *spyChannels) SyncMember(_ context.Context, tx pgx.Tx, userID uuid.UUID, divisionID *uuid.UUID) ([]uuid.UUID, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.synced = append(s.synced, channelCall{userID: userID, divisionID: divisionID, inTx: tx != nil})
-	return nil
+	if s.syncErr != nil {
+		return nil, s.syncErr
+	}
+	return s.changed, nil
+}
+
+func (s *spyChannels) AnnounceChanged(_ context.Context, conversationIDs, alsoNotify []uuid.UUID) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.announced = append(s.announced, announceCall{conversations: conversationIDs, alsoNotify: alsoNotify})
 }
 
 type spyPublisher struct {
@@ -77,7 +99,7 @@ type env struct {
 func setup(t *testing.T) *env {
 	t.Helper()
 	pool := testdb.New(t)
-	e := &env{pool: pool, channels: &spyChannels{}, publisher: &spyPublisher{}}
+	e := &env{pool: pool, channels: newSpyChannels(), publisher: &spyPublisher{}}
 	auditSvc := audit.NewService(pool)
 	authSvc := auth.NewService(pool, auditSvc)
 	e.svc = org.NewService(pool, e.channels, e.publisher, auditSvc)
@@ -423,7 +445,7 @@ func TestListUsers_DirectoryForAllUsers(t *testing.T) {
 
 func TestCreateAdmin_OnlyWhenNoActiveAdmin(t *testing.T) {
 	pool := testdb.New(t)
-	channels := &spyChannels{}
+	channels := newSpyChannels()
 	svc := org.NewService(pool, channels, contract.StubPublisher{}, audit.NewService(pool))
 
 	admin, err := svc.CreateAdmin(t.Context(), "Admin", "Admin@Kantor.test", "rahasia-admin")

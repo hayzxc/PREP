@@ -3,6 +3,7 @@ package chat
 import (
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -10,16 +11,32 @@ import (
 	"inventaris-kantor.local/internal/platform"
 )
 
+const defaultSessionCheckInterval = 30 * time.Second
+
 type Handler struct {
-	svc            *Service
-	hub            *Hub
-	originPatterns []string
+	svc                  *Service
+	hub                  *Hub
+	originPatterns       []string
+	sessionCheckInterval time.Duration
 }
 
-func NewHandler(svc *Service, hub *Hub, appOrigin string) *Handler {
-	h := &Handler{svc: svc, hub: hub}
+type HandlerOption func(*Handler)
+
+func WithSessionCheckInterval(d time.Duration) HandlerOption {
+	return func(h *Handler) {
+		if d > 0 {
+			h.sessionCheckInterval = d
+		}
+	}
+}
+
+func NewHandler(svc *Service, hub *Hub, appOrigin string, opts ...HandlerOption) *Handler {
+	h := &Handler{svc: svc, hub: hub, sessionCheckInterval: defaultSessionCheckInterval}
 	if appOrigin != "" {
 		h.originPatterns = []string{escapePattern(appOrigin)}
+	}
+	for _, opt := range opts {
+		opt(h)
 	}
 	return h
 }

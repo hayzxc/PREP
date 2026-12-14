@@ -320,6 +320,9 @@ func (s *Service) createChannel(ctx context.Context, actor contract.Actor, in Cr
 		if err != nil {
 			return err
 		}
+		if actor.Role == contract.RoleHead && !isHeadOf(users, actor.ID, divisionID) {
+			return platform.ErrForbidden
+		}
 		if divisionID != nil {
 			for _, u := range users {
 				if !canJoinDivisionChannel(u, *divisionID) {
@@ -382,18 +385,31 @@ func channelDivision(actor contract.Actor, in CreateConversationInput) (*uuid.UU
 	return in.DivisionID, nil
 }
 
-func canJoinDivisionChannel(u store.GetUsersRow, divisionID uuid.UUID) bool {
+func isHeadOf(users []store.GetUsersForShareRow, userID uuid.UUID, divisionID *uuid.UUID) bool {
+	for _, u := range users {
+		if u.ID != userID {
+			continue
+		}
+		if u.Role != contract.RoleHead {
+			return false
+		}
+		return divisionID == nil || sameID(u.DivisionID, divisionID)
+	}
+	return false
+}
+
+func canJoinDivisionChannel(u store.GetUsersForShareRow, divisionID uuid.UUID) bool {
 	if u.Role == contract.RoleAdmin {
 		return true
 	}
 	return u.DivisionID != nil && *u.DivisionID == divisionID
 }
 
-func loadActiveUsers(ctx context.Context, q *store.Queries, ids []uuid.UUID) ([]store.GetUsersRow, error) {
+func loadActiveUsers(ctx context.Context, q *store.Queries, ids []uuid.UUID) ([]store.GetUsersForShareRow, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
-	rows, err := q.GetUsers(ctx, ids)
+	rows, err := q.GetUsersForShare(ctx, ids)
 	if err != nil {
 		return nil, fmt.Errorf("load users: %w", err)
 	}
@@ -590,7 +606,7 @@ func (s *Service) ListMessages(ctx context.Context, actor contract.Actor, conver
 		}
 		slices.Reverse(rows)
 	}
-	page.Items, err = s.messagesWithFiles(ctx, s.q, rows)
+	page.Items, err = messagesFor(ctx, s.q, rows, actor.ID)
 	if err != nil {
 		return MessagePage{}, err
 	}
@@ -608,8 +624,34 @@ func parseCursor(raw, name string) (*int64, error) {
 	return &v, nil
 }
 
-func (s *Service) messagesWithFiles(ctx context.Context, q *store.Queries, rows []store.Message) ([]Message, error) {
-	out := make([]Message, 0, len(rows))
+type fileAccess struct {
+	ref        FileRef
+	ownerID    uuid.UUID
+	revokedFor []uuid.UUID
+}
+
+func (f fileAccess) visibleTo(reader uuid.UUID) bool {
+	return f.ownerID == reader || !slices.Contains(f.revokedFor, reader)
+}
+
+type storedMessage struct {
+	msg   Message
+	files []fileAccess
+}
+
+func (sm storedMessage) viewFor(reader uuid.UUID) Message {
+	m := sm.msg
+	m.Files = make([]FileRef, 0, len(sm.files))
+	for _, f := range sm.files {
+		if f.visibleTo(reader) {
+			m.Files = append(m.Files, f.ref)
+		}
+	}
+	return m
+}
+
+func loadStored(ctx context.Context, q *store.Queries, rows []store.Message) ([]storedMessage, error) {
+	out := make([]storedMessage, 0, len(rows))
 	if len(rows) == 0 {
 		return out, nil
 	}
@@ -621,9 +663,13 @@ func (s *Service) messagesWithFiles(ctx context.Context, q *store.Queries, rows 
 	if err != nil {
 		return nil, fmt.Errorf("list message files: %w", err)
 	}
-	files := make(map[int64][]FileRef, len(fileRows))
+	files := make(map[int64][]fileAccess, len(fileRows))
 	for _, f := range fileRows {
-		files[f.MessageID] = append(files[f.MessageID], FileRef{ID: f.ID, OriginalName: f.OriginalName, SizeBytes: f.SizeBytes})
+		files[f.MessageID] = append(files[f.MessageID], fileAccess{
+			ref:        FileRef{ID: f.ID, OriginalName: f.OriginalName, SizeBytes: f.SizeBytes},
+			ownerID:    f.OwnerID,
+			revokedFor: f.RevokedFor,
+		})
 	}
 	for _, row := range rows {
 		m := Message{
@@ -632,16 +678,24 @@ func (s *Service) messagesWithFiles(ctx context.Context, q *store.Queries, rows 
 			SenderID:       row.SenderID,
 			ReplyTo:        row.ReplyTo,
 			ClientMsgID:    row.ClientMsgID,
-			Files:          files[row.ID],
 			CreatedAt:      row.CreatedAt.UTC(),
 		}
 		if row.Body != nil {
 			m.Body = *row.Body
 		}
-		if m.Files == nil {
-			m.Files = []FileRef{}
-		}
-		out = append(out, m)
+		out = append(out, storedMessage{msg: m, files: files[row.ID]})
+	}
+	return out, nil
+}
+
+func messagesFor(ctx context.Context, q *store.Queries, rows []store.Message, reader uuid.UUID) ([]Message, error) {
+	stored, err := loadStored(ctx, q, rows)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Message, 0, len(stored))
+	for _, sm := range stored {
+		out = append(out, sm.viewFor(reader))
 	}
 	return out, nil
 }
@@ -675,14 +729,14 @@ func (s *Service) SendMessage(ctx context.Context, actor contract.Actor, convers
 		return Message{}, false, fmt.Errorf("send message: %w", err)
 	}
 	if !created {
-		msg, err := s.loadMessage(ctx, id)
+		msg, err := s.loadMessage(ctx, id, actor.ID)
 		return msg, false, err
 	}
-	msg, err := s.broadcast(ctx, id)
+	sm, err := s.broadcast(ctx, id)
 	if err != nil {
 		return Message{}, false, err
 	}
-	return msg, true, nil
+	return sm.viewFor(actor.ID), true, nil
 }
 
 func checkBody(body string) error {
@@ -768,32 +822,51 @@ func (s *Service) notifyMentionsTx(ctx context.Context, tx pgx.Tx, q *store.Quer
 	return nil
 }
 
-func (s *Service) loadMessage(ctx context.Context, id int64) (Message, error) {
+func (s *Service) loadStoredMessage(ctx context.Context, id int64) (storedMessage, error) {
 	row, err := s.q.GetMessage(ctx, id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return Message{}, platform.ErrNotFound
+		return storedMessage{}, platform.ErrNotFound
 	}
 	if err != nil {
-		return Message{}, fmt.Errorf("get message: %w", err)
+		return storedMessage{}, fmt.Errorf("get message: %w", err)
 	}
-	msgs, err := s.messagesWithFiles(ctx, s.q, []store.Message{row})
+	stored, err := loadStored(ctx, s.q, []store.Message{row})
+	if err != nil {
+		return storedMessage{}, err
+	}
+	return stored[0], nil
+}
+
+func (s *Service) loadMessage(ctx context.Context, id int64, reader uuid.UUID) (Message, error) {
+	sm, err := s.loadStoredMessage(ctx, id)
 	if err != nil {
 		return Message{}, err
 	}
-	return msgs[0], nil
+	return sm.viewFor(reader), nil
 }
 
-func (s *Service) broadcast(ctx context.Context, id int64) (Message, error) {
-	msg, err := s.loadMessage(ctx, id)
+func (s *Service) broadcast(ctx context.Context, id int64) (storedMessage, error) {
+	sm, err := s.loadStoredMessage(ctx, id)
 	if err != nil {
-		return Message{}, fmt.Errorf("announce message %d: %w", id, err)
+		return storedMessage{}, fmt.Errorf("announce message %d: %w", id, err)
 	}
-	members, err := s.q.ListMemberIDs(ctx, msg.ConversationID)
+	members, err := s.q.ListMemberIDs(ctx, sm.msg.ConversationID)
 	if err != nil {
-		return Message{}, fmt.Errorf("announce message %d: list members: %w", id, err)
+		return storedMessage{}, fmt.Errorf("announce message %d: list members: %w", id, err)
 	}
-	s.publisher.ToUsers(ctx, members, EventMessageNew, msg)
-	return msg, nil
+	full := make([]uuid.UUID, 0, len(members))
+	for _, member := range members {
+		view := sm.viewFor(member)
+		if len(view.Files) == len(sm.files) {
+			full = append(full, member)
+			continue
+		}
+		s.publisher.ToUsers(ctx, []uuid.UUID{member}, EventMessageNew, view)
+	}
+	if len(full) > 0 {
+		s.publisher.ToUsers(ctx, full, EventMessageNew, sm.viewFor(uuid.Nil))
+	}
+	return sm, nil
 }
 
 func mentionedMembers(body string, members []uuid.UUID, senderID uuid.UUID) []uuid.UUID {
@@ -936,46 +1009,68 @@ func (s *Service) Announce(ctx context.Context, messageID int64) error {
 	return err
 }
 
-func (s *Service) EnsureChannel(ctx context.Context, tx pgx.Tx, divisionID uuid.UUID, name string) error {
-	if err := ensureDefaultChannel(ctx, s.q.WithTx(tx), divisionID, name); err != nil {
-		return fmt.Errorf("ensure division channel: %w", err)
+func (s *Service) EnsureChannel(ctx context.Context, tx pgx.Tx, divisionID uuid.UUID, name string) (uuid.UUID, error) {
+	id, err := ensureDefaultChannel(ctx, s.q.WithTx(tx), divisionID, name)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("ensure division channel: %w", err)
 	}
-	return nil
+	return id, nil
 }
 
-func ensureDefaultChannel(ctx context.Context, q *store.Queries, divisionID uuid.UUID, name string) error {
+func ensureDefaultChannel(ctx context.Context, q *store.Queries, divisionID uuid.UUID, name string) (uuid.UUID, error) {
 	if err := q.InsertDefaultChannel(ctx, store.InsertDefaultChannelParams{ID: uuid.New(), Name: &name, DivisionID: &divisionID}); err != nil {
-		return fmt.Errorf("insert default channel: %w", err)
+		return uuid.Nil, fmt.Errorf("insert default channel: %w", err)
 	}
 	if err := q.RenameDefaultChannel(ctx, store.RenameDefaultChannelParams{Name: &name, DivisionID: &divisionID}); err != nil {
-		return fmt.Errorf("rename default channel: %w", err)
+		return uuid.Nil, fmt.Errorf("rename default channel: %w", err)
 	}
-	return nil
+	id, err := q.GetDefaultChannelID(ctx, &divisionID)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("get default channel: %w", err)
+	}
+	return id, nil
 }
 
-func (s *Service) SyncMember(ctx context.Context, tx pgx.Tx, userID uuid.UUID, divisionID *uuid.UUID) error {
+func (s *Service) SyncMember(ctx context.Context, tx pgx.Tx, userID uuid.UUID, divisionID *uuid.UUID) ([]uuid.UUID, error) {
 	q := s.q.WithTx(tx)
-	if err := q.RemoveFromOtherDivisionChannels(ctx, store.RemoveFromOtherDivisionChannelsParams{UserID: userID, DivisionID: divisionID}); err != nil {
-		return fmt.Errorf("sync member: leave division channels: %w", err)
+	changed, err := q.RemoveFromOtherDivisionChannels(ctx, store.RemoveFromOtherDivisionChannelsParams{UserID: userID, DivisionID: divisionID})
+	if err != nil {
+		return nil, fmt.Errorf("sync member: leave division channels: %w", err)
 	}
 	if divisionID == nil {
-		return nil
+		return uniqueIDs(changed), nil
 	}
-	exists, err := q.DefaultChannelExists(ctx, divisionID)
-	if err != nil {
-		return fmt.Errorf("sync member: check default channel: %w", err)
-	}
-	if !exists {
+	if _, err := q.GetDefaultChannelID(ctx, divisionID); errors.Is(err, pgx.ErrNoRows) {
 		name, err := q.GetDivisionName(ctx, *divisionID)
 		if err != nil {
-			return fmt.Errorf("sync member: get division: %w", err)
+			return nil, fmt.Errorf("sync member: get division: %w", err)
 		}
-		if err := ensureDefaultChannel(ctx, q, *divisionID, name); err != nil {
-			return fmt.Errorf("sync member: %w", err)
+		if _, err := ensureDefaultChannel(ctx, q, *divisionID, name); err != nil {
+			return nil, fmt.Errorf("sync member: %w", err)
 		}
+	} else if err != nil {
+		return nil, fmt.Errorf("sync member: get default channel: %w", err)
 	}
-	if err := q.AddToDefaultChannel(ctx, store.AddToDefaultChannelParams{UserID: userID, DivisionID: divisionID}); err != nil {
-		return fmt.Errorf("sync member: join default channel: %w", err)
+	joined, err := q.AddToDefaultChannel(ctx, store.AddToDefaultChannelParams{UserID: userID, DivisionID: divisionID})
+	if err != nil {
+		return nil, fmt.Errorf("sync member: join default channel: %w", err)
 	}
-	return nil
+	return uniqueIDs(append(changed, joined...)), nil
+}
+
+func (s *Service) AnnounceChanged(ctx context.Context, conversationIDs, alsoNotify []uuid.UUID) {
+	for _, id := range uniqueIDs(conversationIDs) {
+		s.publishConversationUpdated(ctx, id, alsoNotify...)
+	}
+}
+
+func (s *Service) sessionExpiry(ctx context.Context, sess wsSession) (time.Time, bool, error) {
+	expiresAt, err := s.q.GetActiveSessionExpiry(ctx, store.GetActiveSessionExpiryParams{ID: sess.sessionID, UserID: sess.userID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return time.Time{}, false, nil
+	}
+	if err != nil {
+		return time.Time{}, false, fmt.Errorf("check websocket session: %w", err)
+	}
+	return expiresAt, true, nil
 }

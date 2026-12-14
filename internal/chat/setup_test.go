@@ -84,24 +84,33 @@ type env struct {
 	pool     *pgxpool.Pool
 	hub      *chat.Hub
 	svc      *chat.Service
+	auth     *auth.Service
 	notifier *fakeNotifier
 	router   http.Handler
 	server   *httptest.Server
 	cookies  map[uuid.UUID]*http.Cookie
 }
 
-func setup(t *testing.T) *env {
+func setup(t *testing.T, opts ...chat.HandlerOption) *env {
+	t.Helper()
+	return setupWith(t, nil, opts...)
+}
+
+func setupWith(t *testing.T, afterSession func(http.Handler) http.Handler, opts ...chat.HandlerOption) *env {
 	t.Helper()
 	pool := testdb.New(t)
 	auditSvc := audit.NewService(pool)
-	authSvc := auth.NewService(pool, auditSvc)
 	e := &env{pool: pool, hub: chat.NewHub(), notifier: &fakeNotifier{}, cookies: map[uuid.UUID]*http.Cookie{}}
+	e.auth = auth.NewService(pool, auditSvc)
 	e.svc = chat.NewService(pool, e.hub, e.notifier, auditSvc)
 
 	r := chi.NewRouter()
 	r.Use(platform.RequireOrigin(apitest.Origin))
-	r.Use(platform.RequireSession(authSvc.ResolveSession))
-	chat.NewHandler(e.svc, e.hub, apitest.Origin).Routes(r)
+	r.Use(platform.RequireSession(e.auth.ResolveSession))
+	if afterSession != nil {
+		r.Use(afterSession)
+	}
+	chat.NewHandler(e.svc, e.hub, apitest.Origin, opts...).Routes(r)
 	e.router = r
 	e.server = httptest.NewServer(r)
 	t.Cleanup(e.server.Close)
@@ -115,17 +124,39 @@ func (e *env) inTx(t *testing.T, fn func(tx pgx.Tx) error) {
 	}
 }
 
+func (e *env) ensureChannel(t *testing.T, divisionID uuid.UUID, name string) uuid.UUID {
+	t.Helper()
+	var id uuid.UUID
+	e.inTx(t, func(tx pgx.Tx) error {
+		var err error
+		id, err = e.svc.EnsureChannel(t.Context(), tx, divisionID, name)
+		return err
+	})
+	return id
+}
+
+func (e *env) syncMember(t *testing.T, userID uuid.UUID, divisionID *uuid.UUID) []uuid.UUID {
+	t.Helper()
+	var changed []uuid.UUID
+	e.inTx(t, func(tx pgx.Tx) error {
+		var err error
+		changed, err = e.svc.SyncMember(t.Context(), tx, userID, divisionID)
+		return err
+	})
+	return changed
+}
+
 func (e *env) division(t *testing.T, name string) uuid.UUID {
 	t.Helper()
 	id := testdb.CreateDivision(t, e.pool, name)
-	e.inTx(t, func(tx pgx.Tx) error { return e.svc.EnsureChannel(t.Context(), tx, id, name) })
+	e.ensureChannel(t, id, name)
 	return id
 }
 
 func (e *env) user(t *testing.T, role string, divisionID *uuid.UUID) contract.Actor {
 	t.Helper()
 	u := testdb.CreateUser(t, e.pool, role, divisionID)
-	e.inTx(t, func(tx pgx.Tx) error { return e.svc.SyncMember(t.Context(), tx, u.ID, divisionID) })
+	e.syncMember(t, u.ID, divisionID)
 	e.cookies[u.ID] = testdb.SessionCookie(t, e.pool, u.ID)
 	return u
 }
@@ -398,12 +429,47 @@ func closeTestConn(t *testing.T, conn *websocket.Conn) {
 	}
 }
 
-func (e *env) place(t *testing.T, userID uuid.UUID, role string, divisionID *uuid.UUID) {
+func (e *env) place(t *testing.T, userID uuid.UUID, role string, divisionID *uuid.UUID) []uuid.UUID {
 	t.Helper()
+	var changed []uuid.UUID
 	e.inTx(t, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(t.Context(), "update users set role = $2, division_id = $3 where id = $1", userID, role, divisionID); err != nil {
 			return err
 		}
-		return e.svc.SyncMember(t.Context(), tx, userID, divisionID)
+		var err error
+		changed, err = e.svc.SyncMember(t.Context(), tx, userID, divisionID)
+		return err
 	})
+	return changed
+}
+
+func (c *wsClient) poll(match func(wsEvent) bool, wait time.Duration) (wsEvent, bool) {
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	for {
+		select {
+		case ev, ok := <-c.events:
+			if !ok {
+				return wsEvent{}, false
+			}
+			if match(ev) {
+				return ev, true
+			}
+		case <-timer.C:
+			return wsEvent{}, false
+		}
+	}
+}
+
+func (c *wsClient) typingUntilDelivered(t *testing.T, conversationID uuid.UUID, receiver *wsClient) wsEvent {
+	t.Helper()
+	deadline := time.Now().Add(eventTimeout)
+	for time.Now().Before(deadline) {
+		c.sendTyping(t, conversationID)
+		if ev, ok := receiver.poll(ofType(chat.EventTyping), 250*time.Millisecond); ok {
+			return ev
+		}
+	}
+	t.Fatal("typing event was never delivered")
+	return wsEvent{}
 }

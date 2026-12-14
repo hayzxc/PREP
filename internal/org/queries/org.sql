@@ -53,3 +53,10 @@ where user_id = $1 and revoked_at is null;
 
 -- name: ActiveAdminExists :one
 select exists (select 1 from users where role = 'admin' and is_active);
+
+-- name: LockActiveAdmins :many
+select id
+from users
+where role = 'admin' and is_active
+order by id
+for update;

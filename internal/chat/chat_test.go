@@ -282,8 +282,7 @@ func TestCHAT05_NonMemberCannotReadOrReceiveEvents(t *testing.T) {
 	}
 
 	outConn.sendTyping(t, secret.ID)
-	outConn.sendTyping(t, outsiderChannel)
-	peerTyping := decodeData[typingEvent](t, peerConn.next(t, ofType(chat.EventTyping)))
+	peerTyping := decodeData[typingEvent](t, outConn.typingUntilDelivered(t, outsiderChannel, peerConn))
 	if peerTyping.ConversationID != outsiderChannel || peerTyping.UserID != outsider.ID {
 		t.Fatalf("peer typing = %+v", peerTyping)
 	}

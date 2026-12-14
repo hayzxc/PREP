@@ -39,8 +39,9 @@ type NewMessage struct {
 }
 
 type DivisionChannels interface {
-	EnsureChannel(ctx context.Context, tx pgx.Tx, divisionID uuid.UUID, name string) error
-	SyncMember(ctx context.Context, tx pgx.Tx, userID uuid.UUID, divisionID *uuid.UUID) error
+	EnsureChannel(ctx context.Context, tx pgx.Tx, divisionID uuid.UUID, name string) (conversationID uuid.UUID, err error)
+	SyncMember(ctx context.Context, tx pgx.Tx, userID uuid.UUID, divisionID *uuid.UUID) (changed []uuid.UUID, err error)
+	AnnounceChanged(ctx context.Context, conversationIDs, alsoNotify []uuid.UUID)
 }
 
 type Notifier interface {

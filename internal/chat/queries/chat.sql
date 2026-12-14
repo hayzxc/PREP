@@ -86,11 +86,6 @@ on conflict do nothing;
 delete from conversation_members
 where conversation_id = $1 and user_id = $2;
 
--- name: GetUsers :many
-select id, division_id, role, is_active
-from users
-where id = any(sqlc.arg(ids)::uuid[]);
-
 -- name: GetDivisionName :one
 select name
 from divisions
@@ -108,25 +103,27 @@ where division_id = sqlc.arg(division_id)
   and is_default
   and name is distinct from sqlc.arg(name);
 
--- name: DefaultChannelExists :one
-select exists (
-  select 1 from conversations where division_id = $1 and is_default
-);
+-- name: GetDefaultChannelID :one
+select id
+from conversations
+where division_id = $1 and is_default;
 
--- name: RemoveFromOtherDivisionChannels :exec
+-- name: RemoveFromOtherDivisionChannels :many
 delete from conversation_members m
 using conversations c
 where c.id = m.conversation_id
   and m.user_id = sqlc.arg(user_id)
   and c.type = 'division'
-  and c.division_id is distinct from sqlc.narg(division_id)::uuid;
+  and c.division_id is distinct from sqlc.narg(division_id)::uuid
+returning m.conversation_id;
 
--- name: AddToDefaultChannel :exec
+-- name: AddToDefaultChannel :many
 insert into conversation_members (conversation_id, user_id)
 select c.id, sqlc.arg(user_id)
 from conversations c
 where c.division_id = sqlc.arg(division_id) and c.is_default
-on conflict do nothing;
+on conflict do nothing
+returning conversation_id;
 
 -- name: GetMessageIDByClientID :one
 select id
@@ -171,11 +168,22 @@ order by id asc
 limit sqlc.arg(row_limit);
 
 -- name: ListMessageFiles :many
-select mf.message_id, f.id, f.original_name, f.size_bytes
+select
+  mf.message_id,
+  f.id,
+  f.original_name,
+  f.size_bytes,
+  f.owner_id,
+  coalesce(
+    array_agg(fr.user_id) filter (where fr.user_id is not null),
+    '{}'
+  )::uuid[] as revoked_for
 from message_files mf
 join files f on f.id = mf.file_id
+left join file_recipients fr on fr.file_id = f.id and fr.revoked_at is not null
 where mf.message_id = any(sqlc.arg(message_ids)::bigint[])
   and f.revoked_at is null
+group by mf.message_id, f.id
 order by mf.message_id, f.created_at, f.id;
 
 -- name: AdvanceLastRead :one
@@ -203,3 +211,20 @@ from conversation_members m
 join conversations c on c.id = m.conversation_id
 where c.type <> 'dm'
 order by m.conversation_id, m.user_id;
+
+-- name: GetUsersForShare :many
+select id, division_id, role, is_active
+from users
+where id = any(sqlc.arg(ids)::uuid[])
+order by id
+for share;
+
+-- name: GetActiveSessionExpiry :one
+select s.expires_at
+from sessions s
+join users u on u.id = s.user_id
+where s.id = $1
+  and s.user_id = $2
+  and s.revoked_at is null
+  and s.expires_at > now()
+  and u.is_active;

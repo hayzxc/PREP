@@ -31,12 +31,13 @@ func (q *Queries) AddMember(ctx context.Context, arg AddMemberParams) (int64, er
 	return result.RowsAffected(), nil
 }
 
-const addToDefaultChannel = `-- name: AddToDefaultChannel :exec
+const addToDefaultChannel = `-- name: AddToDefaultChannel :many
 insert into conversation_members (conversation_id, user_id)
 select c.id, $1
 from conversations c
 where c.division_id = $2 and c.is_default
 on conflict do nothing
+returning conversation_id
 `
 
 type AddToDefaultChannelParams struct {
@@ -44,9 +45,24 @@ type AddToDefaultChannelParams struct {
 	DivisionID *uuid.UUID
 }
 
-func (q *Queries) AddToDefaultChannel(ctx context.Context, arg AddToDefaultChannelParams) error {
-	_, err := q.db.Exec(ctx, addToDefaultChannel, arg.UserID, arg.DivisionID)
-	return err
+func (q *Queries) AddToDefaultChannel(ctx context.Context, arg AddToDefaultChannelParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, addToDefaultChannel, arg.UserID, arg.DivisionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var conversation_id uuid.UUID
+		if err := rows.Scan(&conversation_id); err != nil {
+			return nil, err
+		}
+		items = append(items, conversation_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const advanceLastRead = `-- name: AdvanceLastRead :one
@@ -92,17 +108,27 @@ func (q *Queries) CanPost(ctx context.Context, arg CanPostParams) (bool, error) 
 	return exists, err
 }
 
-const defaultChannelExists = `-- name: DefaultChannelExists :one
-select exists (
-  select 1 from conversations where division_id = $1 and is_default
-)
+const getActiveSessionExpiry = `-- name: GetActiveSessionExpiry :one
+select s.expires_at
+from sessions s
+join users u on u.id = s.user_id
+where s.id = $1
+  and s.user_id = $2
+  and s.revoked_at is null
+  and s.expires_at > now()
+  and u.is_active
 `
 
-func (q *Queries) DefaultChannelExists(ctx context.Context, divisionID *uuid.UUID) (bool, error) {
-	row := q.db.QueryRow(ctx, defaultChannelExists, divisionID)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
+type GetActiveSessionExpiryParams struct {
+	ID     uuid.UUID
+	UserID uuid.UUID
+}
+
+func (q *Queries) GetActiveSessionExpiry(ctx context.Context, arg GetActiveSessionExpiryParams) (time.Time, error) {
+	row := q.db.QueryRow(ctx, getActiveSessionExpiry, arg.ID, arg.UserID)
+	var expires_at time.Time
+	err := row.Scan(&expires_at)
+	return expires_at, err
 }
 
 const getConversation = `-- name: GetConversation :one
@@ -144,6 +170,19 @@ where dm_key = $1
 
 func (q *Queries) GetDMByKey(ctx context.Context, dmKey *string) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, getDMByKey, dmKey)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const getDefaultChannelID = `-- name: GetDefaultChannelID :one
+select id
+from conversations
+where division_id = $1 and is_default
+`
+
+func (q *Queries) GetDefaultChannelID(ctx context.Context, divisionID *uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, getDefaultChannelID, divisionID)
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
@@ -220,28 +259,30 @@ func (q *Queries) GetMessageIDByClientID(ctx context.Context, arg GetMessageIDBy
 	return id, err
 }
 
-const getUsers = `-- name: GetUsers :many
+const getUsersForShare = `-- name: GetUsersForShare :many
 select id, division_id, role, is_active
 from users
 where id = any($1::uuid[])
+order by id
+for share
 `
 
-type GetUsersRow struct {
+type GetUsersForShareRow struct {
 	ID         uuid.UUID
 	DivisionID *uuid.UUID
 	Role       string
 	IsActive   bool
 }
 
-func (q *Queries) GetUsers(ctx context.Context, ids []uuid.UUID) ([]GetUsersRow, error) {
-	rows, err := q.db.Query(ctx, getUsers, ids)
+func (q *Queries) GetUsersForShare(ctx context.Context, ids []uuid.UUID) ([]GetUsersForShareRow, error) {
+	rows, err := q.db.Query(ctx, getUsersForShare, ids)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []GetUsersRow
+	var items []GetUsersForShareRow
 	for rows.Next() {
-		var i GetUsersRow
+		var i GetUsersForShareRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.DivisionID,
@@ -633,11 +674,22 @@ func (q *Queries) ListMembersOfUserConversations(ctx context.Context, userID uui
 }
 
 const listMessageFiles = `-- name: ListMessageFiles :many
-select mf.message_id, f.id, f.original_name, f.size_bytes
+select
+  mf.message_id,
+  f.id,
+  f.original_name,
+  f.size_bytes,
+  f.owner_id,
+  coalesce(
+    array_agg(fr.user_id) filter (where fr.user_id is not null),
+    '{}'
+  )::uuid[] as revoked_for
 from message_files mf
 join files f on f.id = mf.file_id
+left join file_recipients fr on fr.file_id = f.id and fr.revoked_at is not null
 where mf.message_id = any($1::bigint[])
   and f.revoked_at is null
+group by mf.message_id, f.id
 order by mf.message_id, f.created_at, f.id
 `
 
@@ -646,6 +698,8 @@ type ListMessageFilesRow struct {
 	ID           uuid.UUID
 	OriginalName string
 	SizeBytes    int64
+	OwnerID      uuid.UUID
+	RevokedFor   []uuid.UUID
 }
 
 func (q *Queries) ListMessageFiles(ctx context.Context, messageIds []int64) ([]ListMessageFilesRow, error) {
@@ -662,6 +716,8 @@ func (q *Queries) ListMessageFiles(ctx context.Context, messageIds []int64) ([]L
 			&i.ID,
 			&i.OriginalName,
 			&i.SizeBytes,
+			&i.OwnerID,
+			&i.RevokedFor,
 		); err != nil {
 			return nil, err
 		}
@@ -789,13 +845,14 @@ func (q *Queries) MessageInConversation(ctx context.Context, arg MessageInConver
 	return exists, err
 }
 
-const removeFromOtherDivisionChannels = `-- name: RemoveFromOtherDivisionChannels :exec
+const removeFromOtherDivisionChannels = `-- name: RemoveFromOtherDivisionChannels :many
 delete from conversation_members m
 using conversations c
 where c.id = m.conversation_id
   and m.user_id = $1
   and c.type = 'division'
   and c.division_id is distinct from $2::uuid
+returning m.conversation_id
 `
 
 type RemoveFromOtherDivisionChannelsParams struct {
@@ -803,9 +860,24 @@ type RemoveFromOtherDivisionChannelsParams struct {
 	DivisionID *uuid.UUID
 }
 
-func (q *Queries) RemoveFromOtherDivisionChannels(ctx context.Context, arg RemoveFromOtherDivisionChannelsParams) error {
-	_, err := q.db.Exec(ctx, removeFromOtherDivisionChannels, arg.UserID, arg.DivisionID)
-	return err
+func (q *Queries) RemoveFromOtherDivisionChannels(ctx context.Context, arg RemoveFromOtherDivisionChannelsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, removeFromOtherDivisionChannels, arg.UserID, arg.DivisionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var conversation_id uuid.UUID
+		if err := rows.Scan(&conversation_id); err != nil {
+			return nil, err
+		}
+		items = append(items, conversation_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const removeMember = `-- name: RemoveMember :execrows

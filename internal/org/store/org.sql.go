@@ -216,6 +216,34 @@ func (q *Queries) ListUsers(ctx context.Context, divisionID *uuid.UUID) ([]ListU
 	return items, nil
 }
 
+const lockActiveAdmins = `-- name: LockActiveAdmins :many
+select id
+from users
+where role = 'admin' and is_active
+order by id
+for update
+`
+
+func (q *Queries) LockActiveAdmins(ctx context.Context) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, lockActiveAdmins)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const renameDivision = `-- name: RenameDivision :one
 update divisions
 set name = $2

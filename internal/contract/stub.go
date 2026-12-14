@@ -38,13 +38,15 @@ func (StubMessenger) Announce(context.Context, int64) error {
 
 type StubDivisionChannels struct{}
 
-func (StubDivisionChannels) EnsureChannel(context.Context, pgx.Tx, uuid.UUID, string) error {
-	return nil
+func (StubDivisionChannels) EnsureChannel(context.Context, pgx.Tx, uuid.UUID, string) (uuid.UUID, error) {
+	return uuid.Nil, nil
 }
 
-func (StubDivisionChannels) SyncMember(context.Context, pgx.Tx, uuid.UUID, *uuid.UUID) error {
-	return nil
+func (StubDivisionChannels) SyncMember(context.Context, pgx.Tx, uuid.UUID, *uuid.UUID) ([]uuid.UUID, error) {
+	return nil, nil
 }
+
+func (StubDivisionChannels) AnnounceChanged(context.Context, []uuid.UUID, []uuid.UUID) {}
 
 type StubNotifier struct{}
 

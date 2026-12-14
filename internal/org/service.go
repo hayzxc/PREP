@@ -37,6 +37,7 @@ var (
 	ErrAdminExists = errors.New("an active admin account already exists")
 
 	errSelfChange = platform.NewError(http.StatusForbidden, "forbidden", "Anda tidak bisa mengubah peran atau menonaktifkan akun sendiri.")
+	errLastAdmin  = platform.NewError(http.StatusForbidden, "forbidden", "Harus selalu ada minimal satu admin aktif.")
 )
 
 type TxAuditor interface {
@@ -133,7 +134,7 @@ func (s *Service) CreateDivision(ctx context.Context, actor contract.Actor, rawN
 		if err != nil {
 			return fmt.Errorf("insert division: %w", err)
 		}
-		if err := s.channels.EnsureChannel(ctx, tx, row.ID, row.Name); err != nil {
+		if _, err := s.channels.EnsureChannel(ctx, tx, row.ID, row.Name); err != nil {
 			return fmt.Errorf("ensure division channel: %w", err)
 		}
 		if err := s.audit.LogTx(ctx, tx, &actor.ID, ActionDivisionCreated, "division", row.ID.String(), map[string]string{"name": row.Name}); err != nil {
@@ -157,6 +158,7 @@ func (s *Service) RenameDivision(ctx context.Context, actor contract.Actor, id u
 		return Division{}, err
 	}
 	var div Division
+	var channelID uuid.UUID
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
 		cur, err := q.GetDivisionForUpdate(ctx, id)
@@ -177,7 +179,8 @@ func (s *Service) RenameDivision(ctx context.Context, actor contract.Actor, id u
 		if err != nil {
 			return fmt.Errorf("update division: %w", err)
 		}
-		if err := s.channels.EnsureChannel(ctx, tx, row.ID, row.Name); err != nil {
+		channelID, err = s.channels.EnsureChannel(ctx, tx, row.ID, row.Name)
+		if err != nil {
 			return fmt.Errorf("ensure division channel: %w", err)
 		}
 		detail := map[string]string{"from": cur.Name, "to": row.Name}
@@ -189,6 +192,9 @@ func (s *Service) RenameDivision(ctx context.Context, actor contract.Actor, id u
 	})
 	if err != nil {
 		return Division{}, fmt.Errorf("rename division: %w", err)
+	}
+	if channelID != uuid.Nil {
+		s.channels.AnnounceChanged(ctx, []uuid.UUID{channelID}, nil)
 	}
 	return div, nil
 }
@@ -267,6 +273,7 @@ func (s *Service) createUser(ctx context.Context, actorID *uuid.UUID, in CreateU
 		return User{}, fmt.Errorf("hash password: %w", err)
 	}
 	var rec userRecord
+	var changed []uuid.UUID
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
 		if precheck != nil {
@@ -295,7 +302,8 @@ func (s *Service) createUser(ctx context.Context, actorID *uuid.UUID, in CreateU
 			return fmt.Errorf("insert user: %w", err)
 		}
 		rec = userRecord(row)
-		if err := s.channels.SyncMember(ctx, tx, rec.ID, rec.DivisionID); err != nil {
+		changed, err = s.channels.SyncMember(ctx, tx, rec.ID, rec.DivisionID)
+		if err != nil {
 			return fmt.Errorf("sync division channel: %w", err)
 		}
 		detail := map[string]any{"email": rec.Email, "role": rec.Role, "division_id": rec.DivisionID}
@@ -304,6 +312,7 @@ func (s *Service) createUser(ctx context.Context, actorID *uuid.UUID, in CreateU
 	if err != nil {
 		return User{}, fmt.Errorf("create user: %w", err)
 	}
+	s.announce(ctx, changed, rec.ID)
 	return rec.adminView(), nil
 }
 
@@ -346,8 +355,18 @@ func (s *Service) UpdateUser(ctx context.Context, actor contract.Actor, id uuid.
 
 	var rec userRecord
 	var deactivated bool
+	var changed []uuid.UUID
+	mayDemote := in.Role.Set || (in.IsActive.Set && !in.IsActive.Value)
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
+		var activeAdmins []uuid.UUID
+		if mayDemote {
+			ids, err := q.LockActiveAdmins(ctx)
+			if err != nil {
+				return fmt.Errorf("lock active admins: %w", err)
+			}
+			activeAdmins = ids
+		}
 		row, err := q.GetUserForUpdate(ctx, id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return platform.ErrNotFound
@@ -376,6 +395,9 @@ func (s *Service) UpdateUser(ctx context.Context, actor contract.Actor, id uuid.
 		if id == actor.ID && (roleChanged || deactivated) {
 			return errSelfChange
 		}
+		if isActiveAdmin(cur) && !isActiveAdmin(next) && len(activeAdmins) <= 1 {
+			return errLastAdmin
+		}
 		if roleChanged || divisionChanged {
 			if err := checkPlacement(ctx, q, next.Role, next.DivisionID); err != nil {
 				return err
@@ -403,7 +425,8 @@ func (s *Service) UpdateUser(ctx context.Context, actor contract.Actor, id uuid.
 			}
 		}
 		if roleChanged || divisionChanged {
-			if err := s.channels.SyncMember(ctx, tx, id, rec.DivisionID); err != nil {
+			changed, err = s.channels.SyncMember(ctx, tx, id, rec.DivisionID)
+			if err != nil {
 				return fmt.Errorf("sync division channel: %w", err)
 			}
 		}
@@ -415,7 +438,19 @@ func (s *Service) UpdateUser(ctx context.Context, actor contract.Actor, id uuid.
 	if deactivated {
 		s.publisher.Disconnect(id)
 	}
+	s.announce(ctx, changed, id)
 	return rec.adminView(), nil
+}
+
+func (s *Service) announce(ctx context.Context, changed []uuid.UUID, userID uuid.UUID) {
+	if len(changed) == 0 {
+		return
+	}
+	s.channels.AnnounceChanged(ctx, changed, []uuid.UUID{userID})
+}
+
+func isActiveAdmin(u userRecord) bool {
+	return u.IsActive && u.Role == contract.RoleAdmin
 }
 
 type change[T any] struct {
