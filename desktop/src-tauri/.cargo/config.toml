@@ -1,2 +1,2 @@
 [env]
-INVENTARIS_SERVER_URL = "https://localhost"
+INVENTARIS_DEV_SERVER_URL = "https://localhost"

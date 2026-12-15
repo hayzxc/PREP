@@ -4,7 +4,7 @@ Jendela Tauri v2 yang memuat aplikasi web dari server. Tidak ada salinan web di 
 
 ## Alamat server
 
-Alamat diambil saat build dari environment variable `INVENTARIS_SERVER_URL`. Default-nya `https://localhost`, diatur di `src-tauri/.cargo/config.toml`. Nilainya harus berupa origin saja (`https://host[:port]`) dan sama dengan `APP_ORIGIN` server. `http` hanya diterima untuk `localhost` atau `127.0.0.1`. Nilai yang tidak valid menggagalkan build.
+Alamat diambil saat build dari environment variable `INVENTARIS_SERVER_URL`. Build release (`tauri build`, `cargo build --release`) gagal kalau variabel itu tidak di-set. Build debug dan `cargo test` memakai `INVENTARIS_DEV_SERVER_URL` dari `src-tauri/.cargo/config.toml` (`https://localhost`) kalau `INVENTARIS_SERVER_URL` kosong. Nilainya harus berupa origin saja (`https://host[:port]`) dan sama dengan `APP_ORIGIN` server. `http` hanya diterima untuk `localhost` atau `127.0.0.1`. Nilai yang tidak valid menggagalkan build.
 
 ## Keamanan
 
