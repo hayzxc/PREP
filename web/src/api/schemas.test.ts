@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { z } from 'zod'
 import { ids } from '@/test/fixtures'
 import {
   auditPageSchema,
@@ -175,5 +176,11 @@ describe('parseServerEvent', () => {
   it('mengabaikan event dengan data rusak', () => {
     expect(parseServerEvent({ type: 'typing', data: { conversation_id: 5 } })).toBeNull()
     expect(parseServerEvent('bukan objek')).toBeNull()
+  })
+})
+
+describe('zod configuration', () => {
+  it('runs without eval so the production CSP needs no unsafe-eval', () => {
+    expect(z.config().jitless).toBe(true)
   })
 })

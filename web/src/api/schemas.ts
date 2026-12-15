@@ -1,5 +1,8 @@
 import { z } from 'zod'
 
+// The production CSP has no 'unsafe-eval'; without this Zod probes `new Function` and triggers a CSP report.
+z.config({ jitless: true })
+
 const id = z.uuid()
 const timestamp = z.iso.datetime({ offset: true })
 const messageId = z.number().int().positive()
