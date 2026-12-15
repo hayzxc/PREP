@@ -1,0 +1,211 @@
+name: inventaris-kantor
+
+x-restart: &restart
+  restart: unless-stopped
+
+x-app-env: &app-env
+  DATABASE_URL: postgres://${POSTGRES_USER:?POSTGRES_USER belum di-set}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD belum di-set}@postgres:5432/${POSTGRES_DB:?POSTGRES_DB belum di-set}?sslmode=disable
+  APP_ORIGIN: https://${APP_DOMAIN:?APP_DOMAIN belum di-set}
+  LISTEN_ADDR: 0.0.0.0:8080
+  TRUST_PROXY: "true"
+  S3_ENDPOINT: http://storage:8333
+  S3_BUCKET: ${S3_BUCKET:?S3_BUCKET belum di-set}
+  S3_ACCESS_KEY: ${S3_ACCESS_KEY:?S3_ACCESS_KEY belum di-set}
+  S3_SECRET_KEY: ${S3_SECRET_KEY:?S3_SECRET_KEY belum di-set}
+  CLAMAV_ADDR: clamav:3310
+  MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:?MAX_UPLOAD_MB belum di-set}
+
+services:
+  caddy:
+    <<: *restart
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      target: caddy
+    image: inventaris-kantor-caddy:local
+    # Caddyfile cannot do arithmetic. The +2 MiB keeps Caddy's limit above the app's own (upload + 1 MiB),
+    # so oversized uploads get the app's JSON 413 instead of Caddy's empty one.
+    command:
+      - /bin/sh
+      - -ec
+      - export CADDY_MAX_BODY="$$((MAX_UPLOAD_MB + 2))MiB"; exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?APP_DOMAIN belum di-set}
+      CADDY_TLS: ${CADDY_TLS:?CADDY_TLS belum di-set}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:?MAX_UPLOAD_MB belum di-set}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      - edge
+      - backend
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      app:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2080/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  migrate:
+    build: &app-build
+      context: ..
+      dockerfile: deploy/Dockerfile
+      target: app
+    image: inventaris-kantor-app:local
+    command: ["migrate"]
+    restart: "no"
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable
+    networks:
+      - backend
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  app:
+    <<: *restart
+    build: *app-build
+    image: inventaris-kantor-app:local
+    command: ["serve"]
+    environment: *app-env
+    volumes:
+      - app-tmp:/tmp
+    networks:
+      - backend
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      storage:
+        condition: service_healthy
+      clamav:
+        condition: service_started
+    # The API has no public health endpoint; an unauthenticated /me answering 401 proves the HTTP stack is up.
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/api/v1/me 2>&1 | grep -q ' 401 '"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  postgres:
+    <<: *restart
+    image: postgres:19.0-alpine3.25
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER belum di-set}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD belum di-set}
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB belum di-set}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    networks:
+      - backend
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  storage:
+    <<: *restart
+    image: chrislusf/seaweedfs:4.57
+    command: server -dir=/data -ip=storage -ip.bind=0.0.0.0 -s3 -s3.port=8333
+    environment:
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:?S3_ACCESS_KEY belum di-set}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:?S3_SECRET_KEY belum di-set}
+    volumes:
+      - storage-data:/data
+    networks:
+      - backend
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8333/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  clamav:
+    <<: *restart
+    image: clamav/clamav:1.5.5
+    environment:
+      CLAMD_CONF_StreamMaxLength: ${MAX_UPLOAD_MB:?MAX_UPLOAD_MB belum di-set}M
+      CLAMD_CONF_MaxFileSize: ${MAX_UPLOAD_MB}M
+      CLAMD_CONF_MaxScanSize: ${MAX_UPLOAD_MB}M
+    volumes:
+      - clamav-data:/var/lib/clamav
+    networks:
+      - backend
+      - clamav-updates
+    security_opt:
+      - no-new-privileges:true
+
+  pgtools:
+    profiles: ["tools"]
+    image: postgres:19.0-alpine3.25
+    entrypoint: []
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER:?POSTGRES_USER belum di-set}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD belum di-set}
+      PGDATABASE: ${POSTGRES_DB:?POSTGRES_DB belum di-set}
+    networks:
+      - backend
+    security_opt:
+      - no-new-privileges:true
+
+  rclone:
+    profiles: ["tools"]
+    image: rclone/rclone:1.76.1
+    environment:
+      RCLONE_CONFIG: ""
+      RCLONE_CONFIG_STORE_TYPE: s3
+      RCLONE_CONFIG_STORE_PROVIDER: SeaweedFS
+      RCLONE_CONFIG_STORE_ENDPOINT: http://storage:8333
+      RCLONE_CONFIG_STORE_ACCESS_KEY_ID: ${S3_ACCESS_KEY:?S3_ACCESS_KEY belum di-set}
+      RCLONE_CONFIG_STORE_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:?S3_SECRET_KEY belum di-set}
+      RCLONE_CONFIG_BUCKET_TYPE: alias
+      RCLONE_CONFIG_BUCKET_REMOTE: store:${S3_BUCKET:?S3_BUCKET belum di-set}
+    networks:
+      - backend
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  edge: {}
+  backend:
+    internal: true
+  clamav-updates: {}
+
+volumes:
+  caddy-data:
+  caddy-config:
+  postgres-data:
+  storage-data:
+  clamav-data:
+  app-tmp:

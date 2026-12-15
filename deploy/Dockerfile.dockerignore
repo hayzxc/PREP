@@ -1,0 +1,12 @@
+**
+!go.mod
+!go.sum
+!cmd/**
+!internal/**
+!migrations/**
+!web/**
+!deploy/Caddyfile
+**/*_test.go
+web/node_modules
+web/dist
+web/**/*.tsbuildinfo
