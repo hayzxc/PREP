@@ -17,8 +17,11 @@ COPY migrations ./migrations
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/server ./cmd/server
 
 FROM caddy:2.11.9-alpine AS caddy
+RUN addgroup -S -g 10002 caddy && adduser -S -D -H -u 10002 -G caddy caddy \
+  && chown -R 10002:10002 /data /config
 COPY deploy/Caddyfile /etc/caddy/Caddyfile
 COPY --from=web /src/web/dist /srv
+USER 10002:10002
 
 FROM alpine:3.25.0 AS app
 RUN addgroup -S -g 10001 app && adduser -S -D -H -u 10001 -G app app

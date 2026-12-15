@@ -45,7 +45,8 @@ http://:2080 {
 	handle /assets/* {
 		root * /srv
 		import spa_headers
-		header Cache-Control "public, max-age=31536000, immutable"
+		@asset file
+		header @asset Cache-Control "public, max-age=31536000, immutable"
 		encode zstd gzip
 		file_server
 	}
@@ -57,5 +58,15 @@ http://:2080 {
 		encode zstd gzip
 		try_files {path} /index.html
 		file_server
+	}
+
+	handle_errors {
+		import security_headers
+		header {
+			defer
+			Content-Security-Policy "default-src 'none'; frame-ancestors 'none'"
+			Cache-Control "no-store"
+		}
+		respond "{err.status_code} {err.status_text}"
 	}
 }

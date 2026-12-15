@@ -3,21 +3,21 @@ name: inventaris-kantor
 x-restart: &restart
   restart: unless-stopped
 
-x-app-env: &app-env
-  DATABASE_URL: postgres://${POSTGRES_USER:?POSTGRES_USER belum di-set}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD belum di-set}@postgres:5432/${POSTGRES_DB:?POSTGRES_DB belum di-set}?sslmode=disable
-  APP_ORIGIN: https://${APP_DOMAIN:?APP_DOMAIN belum di-set}
-  LISTEN_ADDR: 0.0.0.0:8080
-  TRUST_PROXY: "true"
-  S3_ENDPOINT: http://storage:8333
-  S3_BUCKET: ${S3_BUCKET:?S3_BUCKET belum di-set}
-  S3_ACCESS_KEY: ${S3_ACCESS_KEY:?S3_ACCESS_KEY belum di-set}
-  S3_SECRET_KEY: ${S3_SECRET_KEY:?S3_SECRET_KEY belum di-set}
-  CLAMAV_ADDR: clamav:3310
-  MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:?MAX_UPLOAD_MB belum di-set}
+x-hardening: &hardening
+  read_only: true
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+
+x-app-build: &app-build
+  context: ..
+  dockerfile: deploy/Dockerfile
+  target: app
 
 services:
   caddy:
-    <<: *restart
+    <<: [*restart, *hardening]
     build:
       context: ..
       dockerfile: deploy/Dockerfile
@@ -33,22 +33,22 @@ services:
       APP_DOMAIN: ${APP_DOMAIN:?APP_DOMAIN belum di-set}
       CADDY_TLS: ${CADDY_TLS:?CADDY_TLS belum di-set}
       MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:?MAX_UPLOAD_MB belum di-set}
+    # Caddy runs as uid 10002 without capabilities; no-new-privileges ignores the binary's file capability,
+    # so binding 80/443 relies on this namespaced sysctl instead.
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: "0"
     ports:
       - "80:80"
       - "443:443"
       - "443:443/udp"
+    tmpfs:
+      - /tmp
     volumes:
       - caddy-data:/data
       - caddy-config:/config
     networks:
       - edge
-      - backend
-    cap_drop:
-      - ALL
-    cap_add:
-      - NET_BIND_SERVICE
-    security_opt:
-      - no-new-privileges:true
+      - web
     depends_on:
       app:
         condition: service_healthy
@@ -59,41 +59,42 @@ services:
       retries: 5
 
   migrate:
-    build: &app-build
-      context: ..
-      dockerfile: deploy/Dockerfile
-      target: app
+    <<: *hardening
+    build: *app-build
     image: inventaris-kantor-app:local
     command: ["migrate"]
     restart: "no"
     environment:
-      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable
+      DATABASE_URL: postgres://${POSTGRES_USER:?POSTGRES_USER belum di-set}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD belum di-set}@postgres:5432/${POSTGRES_DB:?POSTGRES_DB belum di-set}?sslmode=disable
     networks:
-      - backend
-    read_only: true
-    cap_drop:
-      - ALL
-    security_opt:
-      - no-new-privileges:true
+      - db
     depends_on:
       postgres:
         condition: service_healthy
 
   app:
-    <<: *restart
+    <<: [*restart, *hardening]
     build: *app-build
     image: inventaris-kantor-app:local
     command: ["serve"]
-    environment: *app-env
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable
+      APP_ORIGIN: https://${APP_DOMAIN:?APP_DOMAIN belum di-set}
+      LISTEN_ADDR: 0.0.0.0:8080
+      TRUST_PROXY: "true"
+      S3_ENDPOINT: http://storage:8333
+      S3_BUCKET: ${S3_BUCKET:?S3_BUCKET belum di-set}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?S3_ACCESS_KEY belum di-set}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?S3_SECRET_KEY belum di-set}
+      CLAMAV_ADDR: clamav:3310
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:?MAX_UPLOAD_MB belum di-set}
     volumes:
       - app-tmp:/tmp
     networks:
-      - backend
-    read_only: true
-    cap_drop:
-      - ALL
-    security_opt:
-      - no-new-privileges:true
+      - web
+      - db
+      - objects
+      - scan
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -112,37 +113,43 @@ services:
       start_period: 10s
 
   postgres:
-    <<: *restart
+    <<: [*restart, *hardening]
     image: postgres:19.0-alpine3.25
+    user: "70:70"
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER belum di-set}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD belum di-set}
       POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB belum di-set}
+    tmpfs:
+      - /tmp
+      - /var/run/postgresql:uid=70,gid=70,mode=2775
     volumes:
       - postgres-data:/var/lib/postgresql
     networks:
-      - backend
-    security_opt:
-      - no-new-privileges:true
+      - db
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 5s
       timeout: 3s
       retries: 20
 
+  # Master, volume and filer have no authentication, so they listen on loopback only;
+  # only the S3 gateway, which checks the access key, and its gRPC port (no bind flag of its own) are on the
+  # objects network, which only app and rclone join.
   storage:
-    <<: *restart
+    <<: [*restart, *hardening]
     image: chrislusf/seaweedfs:4.57
-    command: server -dir=/data -ip=storage -ip.bind=0.0.0.0 -s3 -s3.port=8333
+    user: "1000:1000"
+    command: server -dir=/data -ip=127.0.0.1 -ip.bind=127.0.0.1 -s3 -s3.port=8333 -s3.ip.bind=0.0.0.0 -s3.port.iceberg=0 -s3.port.lance=0
     environment:
       AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:?S3_ACCESS_KEY belum di-set}
       AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:?S3_SECRET_KEY belum di-set}
+    tmpfs:
+      - /tmp
     volumes:
       - storage-data:/data
     networks:
-      - backend
-    security_opt:
-      - no-new-privileges:true
+      - objects
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8333/healthz"]
       interval: 10s
@@ -150,39 +157,69 @@ services:
       retries: 12
       start_period: 10s
 
+  # The image's /init applies CLAMD_CONF_* by editing /etc/clamav as root. Running as the clamav user on a
+  # read-only filesystem, the configs are written to /tmp instead and the daemons are started directly.
   clamav:
-    <<: *restart
+    <<: [*restart, *hardening]
     image: clamav/clamav:1.5.5
+    user: "100:101"
+    entrypoint: ["/sbin/tini", "--", "/bin/sh", "-ec"]
+    command:
+      - |
+        sed -E '/^#*(StreamMaxLength|MaxFileSize|MaxScanSize|User) /d' /etc/clamav/clamd.conf > /tmp/clamd.conf
+        printf 'StreamMaxLength %sM\nMaxFileSize %sM\nMaxScanSize %sM\n' "$$MAX_UPLOAD_MB" "$$MAX_UPLOAD_MB" "$$MAX_UPLOAD_MB" >> /tmp/clamd.conf
+        sed -e '/^NotifyClamd /d' /etc/clamav/freshclam.conf > /tmp/freshclam.conf
+        if [ ! -f /var/lib/clamav/main.cvd ]; then
+          cp /tmp/freshclam.conf /tmp/freshclam-initial.conf
+          echo 'TestDatabases no' >> /tmp/freshclam-initial.conf
+          freshclam --foreground --stdout --config-file=/tmp/freshclam-initial.conf
+        fi
+        echo 'NotifyClamd /tmp/clamd.conf' >> /tmp/freshclam.conf
+        freshclam --checks=1 --daemon --foreground --stdout --config-file=/tmp/freshclam.conf &
+        exec clamd --foreground --config-file=/tmp/clamd.conf
     environment:
-      CLAMD_CONF_StreamMaxLength: ${MAX_UPLOAD_MB:?MAX_UPLOAD_MB belum di-set}M
-      CLAMD_CONF_MaxFileSize: ${MAX_UPLOAD_MB}M
-      CLAMD_CONF_MaxScanSize: ${MAX_UPLOAD_MB}M
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:?MAX_UPLOAD_MB belum di-set}
+    tmpfs:
+      - /var/log/clamav:uid=100,gid=101
     volumes:
       - clamav-data:/var/lib/clamav
+      - clamav-tmp:/tmp
     networks:
-      - backend
+      - scan
       - clamav-updates
-    security_opt:
-      - no-new-privileges:true
 
   pgtools:
+    <<: *hardening
     profiles: ["tools"]
     image: postgres:19.0-alpine3.25
+    user: "70:70"
     entrypoint: []
     environment:
       PGHOST: postgres
       PGUSER: ${POSTGRES_USER:?POSTGRES_USER belum di-set}
       PGPASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD belum di-set}
       PGDATABASE: ${POSTGRES_DB:?POSTGRES_DB belum di-set}
+      PGCONNECT_TIMEOUT: "15"
+    tmpfs:
+      - /tmp
     networks:
-      - backend
-    security_opt:
-      - no-new-privileges:true
+      - db
+
+  pgverify:
+    <<: *hardening
+    profiles: ["tools"]
+    image: postgres:19.0-alpine3.25
+    user: "70:70"
+    entrypoint: []
+    network_mode: none
 
   rclone:
+    <<: *hardening
     profiles: ["tools"]
     image: rclone/rclone:1.76.1
+    user: "65534:65534"
     environment:
+      HOME: /tmp
       RCLONE_CONFIG: ""
       RCLONE_CONFIG_STORE_TYPE: s3
       RCLONE_CONFIG_STORE_PROVIDER: SeaweedFS
@@ -191,14 +228,24 @@ services:
       RCLONE_CONFIG_STORE_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:?S3_SECRET_KEY belum di-set}
       RCLONE_CONFIG_BUCKET_TYPE: alias
       RCLONE_CONFIG_BUCKET_REMOTE: store:${S3_BUCKET:?S3_BUCKET belum di-set}
+      RCLONE_CONTIMEOUT: 15s
+      RCLONE_TIMEOUT: 60s
+      RCLONE_RETRIES: "2"
+      RCLONE_LOW_LEVEL_RETRIES: "3"
+    tmpfs:
+      - /tmp
     networks:
-      - backend
-    security_opt:
-      - no-new-privileges:true
+      - objects
 
 networks:
   edge: {}
-  backend:
+  web:
+    internal: true
+  db:
+    internal: true
+  objects:
+    internal: true
+  scan:
     internal: true
   clamav-updates: {}
 
@@ -208,4 +255,5 @@ volumes:
   postgres-data:
   storage-data:
   clamav-data:
+  clamav-tmp:
   app-tmp:
