@@ -19,8 +19,9 @@ Docker Compose di satu server: `caddy`, `app`, `postgres`, `storage` (SeaweedFS)
 
 - `APP_DOMAIN` menentukan nama host; `APP_ORIGIN` dibentuk menjadi `https://APP_DOMAIN`. `CADDY_TLS` berisi `internal` (CA lokal Caddy, root CA harus dipasang di tiap PC) atau email untuk Let's Encrypt.
 - Peringatan `TRUST_PROXY` di log app memang muncul di compose produksi, karena app mendengar di jaringan internal Docker yang port-nya tidak dipublikasikan.
-
 - Hanya Caddy yang membuka port ke jaringan.
+- Jaringan dipisah per kebutuhan: Caddy hanya mencapai app; hanya app yang mencapai PostgreSQL, penyimpanan, dan ClamAV; ClamAV tidak bisa mencapai database maupun penyimpanan. Filer dan master SeaweedFS hanya mendengar di loopback, sehingga dari luar container hanya S3 (dengan kunci) yang terbuka.
+- Semua layanan berjalan sebagai user non-root, tanpa Linux capability, dengan `no-new-privileges` dan root filesystem read-only.
 - Di belakang Caddy, `TRUST_PROXY=true` wajib. Tanpanya semua request terlihat dari satu IP, dan 5 kali gagal dari siapa pun mengunci login semua orang. Dengan `TRUST_PROXY=true`, app tidak boleh bisa diakses langsung, karena `X-Forwarded-For` palsu akan melewati batas per IP. Server memberi peringatan saat start jika `TRUST_PROXY=true` dan `LISTEN_ADDR` bukan loopback.
 - WebSocket ditutup saat sesinya kedaluwarsa, dicabut, atau user dinonaktifkan.
 - Batas ukuran di ClamAV (`StreamMaxLength`, `MaxFileSize`, `MaxScanSize`) harus sama atau lebih besar dari batas upload.
@@ -45,5 +46,9 @@ Untuk development, salin `.env.example` ke `deploy/.env`. Docker Compose membaca
 ## Backup
 
 - Harian: PostgreSQL dan isi penyimpanan file, disalin ke mesin lain. Skrip `deploy/backup.sh` menulis ke `BACKUP_DIR`; penyalinan ke mesin lain diatur pemilik server.
-- Pemulihan dengan `deploy/restore.sh <folder>`. Tanpa `--yes` skrip hanya menampilkan apa yang akan ditimpa.
+- Backup memakai kunci supaya tidak ada dua backup bersamaan, dan setiap langkah punya batas waktu. Backup yang gagal tidak meninggalkan folder yang terlihat seperti backup jadi.
+- Pemulihan dengan `deploy/restore.sh <folder>`. Tanpa `--yes` skrip hanya menampilkan apa yang akan ditimpa dan tidak mengubah apa pun.
+- Sebelum menyentuh data aktif, pemulihan memeriksa checksum dan jumlah objek terhadap manifest, lalu memulihkan ke database sementara. Database aktif baru ditukar setelah itu berhasil; database lama disimpan sebagai `<db>_pre_restore_<waktu>` dan dihapus manual oleh operator.
+- Setelah pemulihan semua sesi dihapus, jadi semua orang login ulang. Penonaktifan user dan perubahan peran yang terjadi setelah waktu backup harus diulang admin.
+- Root CA Caddy (`CADDY_TLS=internal`) tidak masuk backup harian dan dicadangkan terpisah secara terenkripsi. Kalau hilang, semua PC harus memasang root CA baru.
 - Uji pemulihan secara berkala, minimal sekali sebelum uji coba.

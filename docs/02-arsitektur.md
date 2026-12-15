@@ -57,7 +57,7 @@ flowchart TD
 
 ## Desktop
 
-Jendela Tauri memuat URL server yang sama dengan versi web. Dengan begitu cookie sesi dan pemeriksaan `Origin` tetap berlaku. Alamat server diatur saat build lewat `INVENTARIS_SERVER_URL` (default `https://localhost`; harus https kecuali loopback).
+Jendela Tauri memuat URL server yang sama dengan versi web. Dengan begitu cookie sesi dan pemeriksaan `Origin` tetap berlaku. Alamat server diatur saat build lewat `INVENTARIS_SERVER_URL` (harus https kecuali loopback). Build release gagal kalau variabel ini tidak di-set; build debug dan test memakai `INVENTARIS_DEV_SERVER_URL` (`https://localhost`).
 
 - Navigasi hanya ke origin server; jendela baru selalu ditolak.
 - Notifikasi memakai plugin notifikasi Tauri, yang menggantikan `window.Notification` sehingga kode web tidak berubah. Halaman remote hanya mendapat dua izin: `notification:allow-notify` dan `notification:allow-request-permission`.
