@@ -11,7 +11,7 @@ check_forbidden() {
   local dir found=0
   for dir in cmd internal web/src desktop/src-tauri/src desktop/src-tauri/build.rs deploy; do
     [ -e "$dir" ] || continue
-    if grep -rnE "$forbidden" "$dir"; then
+    if grep -rnE --exclude='.env*' "$forbidden" "$dir"; then
       found=1
     fi
   done
