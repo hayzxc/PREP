@@ -15,7 +15,10 @@ Dibuat lewat perintah `server create-admin -name <nama> -email <email>`. Passwor
 
 ## Deployment
 
-Docker Compose di satu server: `caddy`, `app`, `postgres`, `storage` (SeaweedFS atau Garage), `clamav`.
+Docker Compose di satu server: `caddy`, `app`, `postgres`, `storage` (SeaweedFS), `clamav`, ditambah `migrate` yang berjalan sekali sebelum `app`. Langkah lengkap ada di `deploy/README.md`.
+
+- `APP_DOMAIN` menentukan nama host; `APP_ORIGIN` dibentuk menjadi `https://APP_DOMAIN`. `CADDY_TLS` berisi `internal` (CA lokal Caddy, root CA harus dipasang di tiap PC) atau email untuk Let's Encrypt.
+- Peringatan `TRUST_PROXY` di log app memang muncul di compose produksi, karena app mendengar di jaringan internal Docker yang port-nya tidak dipublikasikan.
 
 - Hanya Caddy yang membuka port ke jaringan.
 - Di belakang Caddy, `TRUST_PROXY=true` wajib. Tanpanya semua request terlihat dari satu IP, dan 5 kali gagal dari siapa pun mengunci login semua orang. Dengan `TRUST_PROXY=true`, app tidak boleh bisa diakses langsung, karena `X-Forwarded-For` palsu akan melewati batas per IP. Server memberi peringatan saat start jika `TRUST_PROXY=true` dan `LISTEN_ADDR` bukan loopback.
@@ -41,5 +44,6 @@ Untuk development, salin `.env.example` ke `deploy/.env`. Docker Compose membaca
 
 ## Backup
 
-- Harian: PostgreSQL dan isi penyimpanan file, disalin ke mesin lain.
+- Harian: PostgreSQL dan isi penyimpanan file, disalin ke mesin lain. Skrip `deploy/backup.sh` menulis ke `BACKUP_DIR`; penyalinan ke mesin lain diatur pemilik server.
+- Pemulihan dengan `deploy/restore.sh <folder>`. Tanpa `--yes` skrip hanya menampilkan apa yang akan ditimpa.
 - Uji pemulihan secara berkala, minimal sekali sebelum uji coba.

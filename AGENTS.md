@@ -34,7 +34,7 @@ Baca file ini, lalu hanya dokumen yang relevan dengan tugasmu.
 | `scripts/check.sh` | Semua pemeriksaan |
 | `scripts/check.sh go ./internal/chat/...` | Periksa satu paket Go |
 | `scripts/check.sh web` | Periksa frontend |
-| `scripts/check.sh desktop` | Periksa Rust Tauri |
+| `scripts/check.sh desktop` | Periksa Rust Tauri (di mesin dengan RAM terbatas: `CARGO_BUILD_JOBS=2`) |
 
 ## Standar kode
 
