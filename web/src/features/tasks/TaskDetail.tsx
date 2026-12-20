@@ -13,7 +13,6 @@ import { Textarea } from '@/components/ui/textarea'
 import { FileChip } from '@/features/files/FileChip'
 import { formatDateTime, priorityLabels, statusLabels } from '@/lib/format'
 import { toastError } from '@/stores/toast'
-import { useUploadsStore } from '@/stores/uploads'
 import { StatusActions } from './StatusActions'
 import { EditTaskDialog, RevisionDialog } from './TaskDialogs'
 import { assigneeOverdue, canAttachToTask, canEditTask, TASK_LIMITS, type StatusAction } from './transitions'
@@ -38,7 +37,6 @@ export function StatusBadge({ status }: { status: TaskStatus }) {
 export function TaskDetail({ taskId, me, nameOf }: TaskDetailProps) {
   const client = useQueryClient()
   const task = useTask(taskId)
-  const remember = useUploadsStore((state) => state.remember)
   const [editing, setEditing] = useState(false)
   const [revising, setRevising] = useState<TaskAssignee | null>(null)
   const [comment, setComment] = useState('')
@@ -96,10 +94,7 @@ export function TaskDetail({ taskId, me, nameOf }: TaskDetailProps) {
   function attach(file: File) {
     setUploading(true)
     uploadFile({ target: { kind: 'task', taskId }, file, body: '', clientMsgId: crypto.randomUUID() })
-      .then((result) => {
-        remember(result.file)
-        return client.invalidateQueries({ queryKey: queryKeys.task(taskId) })
-      })
+      .then(() => client.invalidateQueries({ queryKey: queryKeys.task(taskId) }))
       .catch((error: unknown) => {
         toastError(describeError(error))
       })

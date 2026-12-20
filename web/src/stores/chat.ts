@@ -16,11 +16,13 @@ interface ChatState {
   byConversation: Record<string, ConversationMessages | undefined>
   typing: Record<string, Record<string, number> | undefined>
   presence: Record<string, boolean | undefined>
+  revokedFiles: Record<string, boolean | undefined>
   connection: ConnectionStatus
   activeConversationId: string | null
   setActiveConversation: (id: string | null) => void
   receivePage: (conversationId: string, items: Message[], nextBefore: number | null, mode: PageMode, selfId: string) => void
   receiveMessage: (message: Message, selfId: string) => void
+  markFileRevoked: (fileId: string) => void
   addPending: (pending: PendingMessage) => void
   updatePending: (conversationId: string, clientMsgId: string, patch: Partial<PendingMessage>) => void
   dropPending: (conversationId: string, clientMsgId: string) => void
@@ -42,6 +44,7 @@ const initial = {
   byConversation: {},
   typing: {},
   presence: {},
+  revokedFiles: {},
   connection: 'stopped' as const,
   activeConversationId: null,
 }
@@ -86,6 +89,9 @@ export const useChatStore = create<ChatState>()((set) => ({
         typing: { ...state.typing, [message.conversation_id]: restTyping },
       }
     })
+  },
+  markFileRevoked: (fileId) => {
+    set((state) => ({ revokedFiles: { ...state.revokedFiles, [fileId]: true } }))
   },
   addPending: (pending) => {
     set((state) => {

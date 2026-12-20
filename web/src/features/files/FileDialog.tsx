@@ -1,6 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { describeError } from '@/api/errors'
-import { revokeFile, revokeFileRecipient } from '@/api/endpoints'
+import { revokeFileRecipient } from '@/api/endpoints'
 import { queryKeys, useFileInfo, useUserDirectory } from '@/api/queries'
 import type { FileDownload, FileInfo } from '@/api/schemas'
 import { ErrorNotice, InlineError } from '@/components/ErrorNotice'
@@ -10,8 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatBytes, formatDateTime } from '@/lib/format'
 import { useNavStore } from '@/stores/nav'
-import { toastError } from '@/stores/toast'
-import { startDownload } from './download'
+import { confirmRevokeAll, downloadFile, revokeAllAccess } from './actions'
 
 export interface RecipientStatus {
   userId: string
@@ -73,8 +71,7 @@ function FileDetail({ fileId, selfId }: { fileId: string; selfId: string }) {
     onSuccess: refresh,
   })
   const revokeAll = useMutation({
-    mutationFn: () => revokeFile(fileId),
-    onSuccess: refresh,
+    mutationFn: () => revokeAllAccess(client, fileId),
   })
 
   if (file.isPending) {
@@ -114,11 +111,7 @@ function FileDetail({ fileId, selfId }: { fileId: string; selfId: string }) {
           size="sm"
           disabled={info.revoked_at !== null && !owner}
           onClick={() => {
-            startDownload(fileId)
-              .then(refresh)
-              .catch((error: unknown) => {
-                toastError(describeError(error))
-              })
+            downloadFile(client, fileId)
           }}
         >
           Unduh
@@ -129,7 +122,7 @@ function FileDetail({ fileId, selfId }: { fileId: string; selfId: string }) {
             variant="destructive"
             disabled={revokeAll.isPending}
             onClick={() => {
-              if (window.confirm('Cabut akses semua penerima file ini?')) {
+              if (confirmRevokeAll()) {
                 revokeAll.mutate()
               }
             }}

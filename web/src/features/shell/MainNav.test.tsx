@@ -26,6 +26,12 @@ describe('menu utama', () => {
     expect(canOpen('admin', 'admin')).toBe(true)
   })
 
+  it('menu File tidak ada karena file dikelola di Chat', () => {
+    for (const role of ['admin', 'head', 'staff'] as const) {
+      expect(navItemsFor(role).map((item) => item.label)).not.toContain('File')
+    }
+  })
+
   it('admin tidak mendapat menu Tugas karena tidak melihat tugas', () => {
     expect(navItemsFor('admin').map((item) => item.view)).not.toContain('tasks')
   })

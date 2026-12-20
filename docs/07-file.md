@@ -2,6 +2,10 @@
 
 Terkait: [05-hak-akses.md](05-hak-akses.md) (aturan unduh)
 
+## Tempat di aplikasi
+
+Tidak ada halaman File terpisah. File dikirim dan dikelola dari halaman Chat: lampiran di kolom pesan, tombol kirim ke beberapa orang, menu klik kanan pada pesan, dan panel File (lihat [06-chat.md](06-chat.md)). Lampiran tugas ditambahkan dari detail tugas.
+
 ## Field `POST /files`
 
 | Field | Keterangan |
@@ -44,3 +48,4 @@ Tipe file tidak diblokir di MVP. Tipe hasil deteksi disimpan di `mime_type`. Per
 - [ ] FILE-04: File di atas batas ditolak dengan 413.
 - [ ] FILE-05: File uji EICAR ditolak dengan 422.
 - [ ] FILE-06: Pengirim bisa melihat siapa yang sudah mengunduh.
+- [ ] FILE-07: Satu file bisa dikirim ke beberapa orang dari halaman Chat.

@@ -1,5 +1,5 @@
 import { PaperclipIcon, SendIcon, XIcon } from 'lucide-react'
-import { useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { User } from '@/api/schemas'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -32,6 +32,12 @@ export function Composer({ members, replyTo, onCancelReply, onSend, onAttach, on
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const lastTyping = useRef(0)
+
+  useEffect(() => {
+    if (replyTo !== null) {
+      textareaRef.current?.focus()
+    }
+  }, [replyTo])
 
   const suggestions =
     query === null

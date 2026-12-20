@@ -1,4 +1,4 @@
-import type { Message } from '@/api/schemas'
+import type { FileRef, Message } from '@/api/schemas'
 
 export interface PendingMessage {
   clientMsgId: string
@@ -36,6 +36,15 @@ export function settlePending(
     }
   }
   return pending.filter((item) => !delivered.has(`${item.conversationId}:${item.clientMsgId}`))
+}
+
+export interface SharedFile {
+  file: FileRef
+  message: Message
+}
+
+export function sharedFiles(messages: readonly Message[]): SharedFile[] {
+  return messages.flatMap((message) => message.files.map((file) => ({ file, message }))).reverse()
 }
 
 export function lastMessageId(messages: readonly Message[]): number | null {

@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { UsersIcon } from 'lucide-react'
+import { FolderIcon, UsersIcon } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { describeError } from '@/api/errors'
 import { markConversationRead, uploadFile, type UploadTarget } from '@/api/endpoints'
@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { sendTyping } from '@/realtime/useRealtime'
 import { conversationMessages, useChatStore } from '@/stores/chat'
 import { toastError } from '@/stores/toast'
-import { useUploadsStore } from '@/stores/uploads'
+import { ConversationFilesPanel } from './ConversationFilesPanel'
 import { Composer, type ReplyTarget } from './Composer'
 import { MembersDialog } from './MembersDialog'
 import { bodyToPlainText } from './mention'
@@ -57,12 +57,12 @@ export function ConversationView({ conversation, me, byId, nameOf }: Conversatio
   const typing = useChatStore((state) => state.typing[conversationId])
   const addPending = useChatStore((state) => state.addPending)
   const dropPending = useChatStore((state) => state.dropPending)
-  const remember = useUploadsStore((state) => state.remember)
   const [loadError, setLoadError] = useState<unknown>(null)
   const [loadingOlder, setLoadingOlder] = useState(false)
   const [replyTo, setReplyTo] = useState<ReplyTarget | null>(null)
   const [uploading, setUploading] = useState<string | null>(null)
   const [membersOpen, setMembersOpen] = useState(false)
+  const [filesOpen, setFilesOpen] = useState(false)
   const visible = usePageVisible()
   const scrollRef = useRef<HTMLDivElement>(null)
   const stickToBottom = useRef(true)
@@ -167,10 +167,7 @@ export function ConversationView({ conversation, me, byId, nameOf }: Conversatio
     setUploading(file.name)
     stickToBottom.current = true
     uploadFile({ target, file, body, clientMsgId: crypto.randomUUID() })
-      .then(async (result) => {
-        remember(result.file)
-        await refreshConversation(conversationId, me.id)
-      })
+      .then(() => refreshConversation(conversationId, me.id))
       .catch((error: unknown) => {
         toastError(describeError(error))
       })
@@ -187,118 +184,154 @@ export function ConversationView({ conversation, me, byId, nameOf }: Conversatio
     })
   }
 
+  function showMessage(messageId: number) {
+    const row = scrollRef.current?.querySelector(`[data-message-id="${String(messageId)}"]`)
+    row?.scrollIntoView({ block: 'center' })
+    row?.animate([{ backgroundColor: 'var(--color-sky-100)' }, { backgroundColor: 'transparent' }], 1500)
+  }
+
   const typingNames = Object.entries(typing ?? {})
     .filter(([, until]) => until > Date.now())
     .map(([userId]) => nameOf(userId))
 
   return (
-    <section className="flex h-full min-w-0 flex-1 flex-col">
-      <header className="flex items-center gap-3 border-b px-4 py-2.5">
-        <div className="min-w-0 flex-1">
-          <h2 className="truncate font-semibold">{conversationTitle(conversation, me.id, nameOf)}</h2>
-          <p className="text-xs text-muted-foreground">{typeLabel(conversation)}</p>
-        </div>
-        {conversation.type !== 'dm' ? (
+    <div className="flex h-full min-w-0 flex-1">
+      <section className="flex h-full min-w-0 flex-1 flex-col">
+        <header className="flex items-center gap-3 border-b px-4 py-2.5">
+          <div className="min-w-0 flex-1">
+            <h2 className="truncate font-semibold">{conversationTitle(conversation, me.id, nameOf)}</h2>
+            <p className="text-xs text-muted-foreground">{typeLabel(conversation)}</p>
+          </div>
+          {conversation.type !== 'dm' ? (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setMembersOpen(true)
+              }}
+            >
+              <UsersIcon />
+              {conversation.member_ids.length} anggota
+            </Button>
+          ) : null}
           <Button
             variant="outline"
             size="sm"
+            aria-expanded={filesOpen}
             onClick={() => {
-              setMembersOpen(true)
+              setFilesOpen((open) => !open)
             }}
           >
-            <UsersIcon />
-            {conversation.member_ids.length} anggota
+            <FolderIcon />
+            File
           </Button>
-        ) : null}
-      </header>
-      <div
-        ref={scrollRef}
-        className="flex-1 overflow-y-auto px-2 py-3"
-        onScroll={(event) => {
-          const element = event.currentTarget
-          stickToBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < 80
-        }}
-      >
-        {entry.loaded && entry.nextBefore !== null ? (
-          <div className="mb-2 flex justify-center">
-            <Button size="sm" variant="outline" disabled={loadingOlder} onClick={older}>
-              {loadingOlder ? 'Memuat...' : 'Muat pesan sebelumnya'}
-            </Button>
-          </div>
-        ) : null}
-        {loadError !== null ? (
-          <div className="p-4 text-sm">
-            <p className="text-destructive">{describeError(loadError)}</p>
-            <Button
-              className="mt-2"
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                setLoadError(null)
-                loadLatest(conversationId, me.id).catch((error: unknown) => {
-                  setLoadError(error)
-                })
+        </header>
+        <div
+          ref={scrollRef}
+          className="flex-1 overflow-y-auto px-2 py-3"
+          onScroll={(event) => {
+            const element = event.currentTarget
+            stickToBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < 80
+          }}
+        >
+          {entry.loaded && entry.nextBefore !== null ? (
+            <div className="mb-2 flex justify-center">
+              <Button size="sm" variant="outline" disabled={loadingOlder} onClick={older}>
+                {loadingOlder ? 'Memuat...' : 'Muat pesan sebelumnya'}
+              </Button>
+            </div>
+          ) : null}
+          {loadError !== null ? (
+            <div className="p-4 text-sm">
+              <p className="text-destructive">{describeError(loadError)}</p>
+              <Button
+                className="mt-2"
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setLoadError(null)
+                  loadLatest(conversationId, me.id).catch((error: unknown) => {
+                    setLoadError(error)
+                  })
+                }}
+              >
+                Coba lagi
+              </Button>
+            </div>
+          ) : null}
+          {!entry.loaded && loadError === null ? <p className="p-4 text-sm text-muted-foreground">Memuat pesan...</p> : null}
+          {entry.loaded && entry.messages.length === 0 && entry.pending.length === 0 ? (
+            <p className="p-4 text-sm text-muted-foreground">Belum ada pesan. Mulai percakapan.</p>
+          ) : null}
+          {entry.loaded
+            ? entry.messages.map((message, index) => (
+                <MessageItem
+                  key={message.id}
+                  message={message}
+                  continued={entry.messages[index - 1]?.sender_id === message.sender_id}
+                  replied={message.reply_to === null ? null : (messageById.get(message.reply_to) ?? null)}
+                  selfId={me.id}
+                  nameOf={nameOf}
+                  onReply={reply}
+                />
+              ))
+            : null}
+          {entry.pending.map((pending) => (
+            <PendingItem
+              key={pending.clientMsgId}
+              pending={pending}
+              selfId={me.id}
+              nameOf={nameOf}
+              onRetry={(item) => void deliverPending(item, me.id, client)}
+              onDiscard={(item) => {
+                dropPending(item.conversationId, item.clientMsgId)
               }}
-            >
-              Coba lagi
-            </Button>
-          </div>
-        ) : null}
-        {!entry.loaded && loadError === null ? <p className="p-4 text-sm text-muted-foreground">Memuat pesan...</p> : null}
-        {entry.loaded && entry.messages.length === 0 && entry.pending.length === 0 ? (
-          <p className="p-4 text-sm text-muted-foreground">Belum ada pesan. Mulai percakapan.</p>
-        ) : null}
-        {entry.loaded
-          ? entry.messages.map((message) => (
-              <MessageItem
-                key={message.id}
-                message={message}
-                replied={message.reply_to === null ? null : (messageById.get(message.reply_to) ?? null)}
-                selfId={me.id}
-                nameOf={nameOf}
-                onReply={reply}
-              />
-            ))
-          : null}
-        {entry.pending.map((pending) => (
-          <PendingItem
-            key={pending.clientMsgId}
-            pending={pending}
-            selfId={me.id}
-            nameOf={nameOf}
-            onRetry={(item) => void deliverPending(item, me.id, client)}
-            onDiscard={(item) => {
-              dropPending(item.conversationId, item.clientMsgId)
+            />
+          ))}
+        </div>
+        <div className="h-5 px-4 text-xs text-muted-foreground" aria-live="polite">
+          {typingNames.length > 0 ? `${typingNames.join(', ')} sedang mengetik...` : ''}
+        </div>
+        <Composer
+          members={members}
+          replyTo={replyTo}
+          onCancelReply={() => {
+            setReplyTo(null)
+          }}
+          onSend={send}
+          onAttach={attach}
+          onTyping={() => {
+            sendTyping(conversationId)
+          }}
+          uploading={uploading}
+        />
+        {membersOpen ? (
+          <MembersDialog
+            conversation={conversation}
+            me={me}
+            byId={byId}
+            onClose={() => {
+              setMembersOpen(false)
             }}
           />
-        ))}
-      </div>
-      <div className="h-5 px-4 text-xs text-muted-foreground" aria-live="polite">
-        {typingNames.length > 0 ? `${typingNames.join(', ')} sedang mengetik...` : ''}
-      </div>
-      <Composer
-        members={members}
-        replyTo={replyTo}
-        onCancelReply={() => {
-          setReplyTo(null)
-        }}
-        onSend={send}
-        onAttach={attach}
-        onTyping={() => {
-          sendTyping(conversationId)
-        }}
-        uploading={uploading}
-      />
-      {membersOpen ? (
-        <MembersDialog
-          conversation={conversation}
-          me={me}
-          byId={byId}
+        ) : null}
+      </section>
+      {filesOpen ? (
+        <ConversationFilesPanel
+          messages={entry.messages}
+          selfId={me.id}
+          nameOf={nameOf}
+          loaded={entry.loaded}
+          loadFailed={loadError !== null}
+          hasOlder={entry.nextBefore !== null}
+          loadingOlder={loadingOlder}
+          onLoadOlder={older}
+          onShowMessage={showMessage}
           onClose={() => {
-            setMembersOpen(false)
+            setFilesOpen(false)
           }}
         />
       ) : null}
-    </section>
+    </div>
   )
 }

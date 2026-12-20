@@ -19,7 +19,6 @@ import { endSession } from './session'
 
 const ChatPage = lazy(() => import('@/features/chat/ChatPage').then((module) => ({ default: module.ChatPage })))
 const TasksPage = lazy(() => import('@/features/tasks/TasksPage').then((module) => ({ default: module.TasksPage })))
-const FilesPage = lazy(() => import('@/features/files/FilesPage').then((module) => ({ default: module.FilesPage })))
 const AdminPage = lazy(() => import('@/features/admin/AdminPage').then((module) => ({ default: module.AdminPage })))
 
 const connectionLabels: Record<ConnectionStatus, string> = {
@@ -87,7 +86,6 @@ export function Shell({ me }: { me: Profile }) {
         <Suspense fallback={<p className="p-6 text-sm text-muted-foreground">Memuat...</p>}>
           {current === 'chat' ? <ChatPage me={me} /> : null}
           {current === 'tasks' ? <TasksPage me={me} /> : null}
-          {current === 'files' ? <FilesPage me={me} /> : null}
           {current === 'admin' && me.role === 'admin' ? <AdminPage me={me} /> : null}
         </Suspense>
       </main>

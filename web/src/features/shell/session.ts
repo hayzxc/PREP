@@ -2,7 +2,6 @@ import type { QueryClient } from '@tanstack/react-query'
 import { queryKeys } from '@/api/queries'
 import { useChatStore } from '@/stores/chat'
 import { useNavStore } from '@/stores/nav'
-import { useUploadsStore } from '@/stores/uploads'
 
 export function endSession(client: QueryClient): void {
   void client.cancelQueries()
@@ -12,6 +11,5 @@ export function endSession(client: QueryClient): void {
 export function discardSessionData(client: QueryClient): void {
   useChatStore.getState().reset()
   useNavStore.getState().reset()
-  useUploadsStore.getState().reset()
   client.removeQueries({ predicate: (query) => query.queryKey[0] !== queryKeys.me[0] })
 }

@@ -1,17 +1,18 @@
-import { HashIcon, MessageSquarePlusIcon, PlusIcon } from 'lucide-react'
+import { FileUpIcon, HashIcon, MessageSquarePlusIcon, PlusIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useConversations, useUserDirectory } from '@/api/queries'
 import type { Conversation, Profile } from '@/api/schemas'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { SendFileDialog } from '@/features/files/SendFileDialog'
 import { useChatStore } from '@/stores/chat'
 import { toastInfo } from '@/stores/toast'
 import { ConversationView } from './ConversationView'
 import { NewChannelDialog, NewDirectMessageDialog } from './NewConversationDialogs'
 import { channelTypesFor, conversationTitle, dmPartner } from './permissions'
 
-type OpenDialog = 'dm' | 'channel' | null
+type OpenDialog = 'dm' | 'channel' | 'file' | null
 
 export function ChatPage({ me }: { me: Profile }) {
   const conversations = useConversations()
@@ -111,6 +112,17 @@ export function ChatPage({ me }: { me: Profile }) {
               Channel
             </Button>
           ) : null}
+          <Button
+            size="icon-sm"
+            variant="outline"
+            aria-label="Kirim file ke beberapa orang"
+            title="Kirim file ke beberapa orang"
+            onClick={() => {
+              setDialog('file')
+            }}
+          >
+            <FileUpIcon />
+          </Button>
         </div>
         <div className="flex-1 overflow-y-auto p-2">
           {conversations.isError ? <ErrorNotice error={conversations.error} onRetry={() => void conversations.refetch()} /> : null}
@@ -152,6 +164,15 @@ export function ChatPage({ me }: { me: Profile }) {
             setDialog(null)
           }}
           onCreated={created}
+        />
+      ) : null}
+      {dialog === 'file' ? (
+        <SendFileDialog
+          me={me}
+          users={users}
+          onClose={() => {
+            setDialog(null)
+          }}
         />
       ) : null}
     </div>

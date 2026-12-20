@@ -1,63 +1,134 @@
-import { ReplyIcon } from 'lucide-react'
+import { ChevronDownIcon, CopyIcon, ReplyIcon } from 'lucide-react'
+import { Fragment, useRef } from 'react'
 import type { Message } from '@/api/schemas'
 import { Button } from '@/components/ui/button'
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from '@/components/ui/context-menu'
 import { FileChip } from '@/features/files/FileChip'
+import { FileMenuItems } from '@/features/files/FileMenuItems'
+import { openContextMenuFrom } from '@/lib/contextMenu'
 import { formatDateTime, formatTime } from '@/lib/format'
+import { toastError, toastInfo } from '@/stores/toast'
 import { bodyToPlainText } from './mention'
 import { MessageBody } from './MessageBody'
+import { MessageBubble } from './MessageBubble'
 import type { PendingMessage } from './messages'
+
+async function copyText(text: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(text)
+    toastInfo('Teks disalin.')
+  } catch {
+    toastError('Teks tidak bisa disalin di browser ini.')
+  }
+}
 
 interface MessageItemProps {
   message: Message
+  continued: boolean
   replied: Message | null
   selfId: string
   nameOf: (userId: string) => string
   onReply: (message: Message) => void
 }
 
-export function MessageItem({ message, replied, selfId, nameOf, onReply }: MessageItemProps) {
+export function MessageItem({ message, continued, replied, selfId, nameOf, onReply }: MessageItemProps) {
   const own = message.sender_id === selfId
+  const replying = useRef(false)
   return (
-    <div className="group flex gap-3 rounded-lg px-2 py-1.5 hover:bg-muted/40">
-      <div className="min-w-0 flex-1">
-        <div className="flex items-baseline gap-2">
-          <span className={`text-sm font-medium ${own ? 'text-sky-700' : ''}`}>{own ? 'Anda' : nameOf(message.sender_id)}</span>
-          <time className="text-xs text-muted-foreground" dateTime={message.created_at} title={formatDateTime(message.created_at)}>
-            {formatTime(message.created_at)}
-          </time>
+    <ContextMenu modal={false}>
+      <ContextMenuTrigger asChild>
+        <div
+          data-message-id={message.id}
+          className={`group flex items-center gap-1 px-2 ${continued ? 'pt-0.5' : 'pt-2'} ${own ? 'flex-row-reverse' : ''}`}
+        >
+          <MessageBubble
+            own={own}
+            sender={own ? 'Anda' : nameOf(message.sender_id)}
+            showSender={!continued}
+            footer={
+              <time dateTime={message.created_at} title={formatDateTime(message.created_at)}>
+                {formatTime(message.created_at)}
+              </time>
+            }
+          >
+            {message.reply_to !== null ? (
+              <div className="my-1 rounded-md border-l-4 border-sky-500 bg-foreground/5 px-2 py-1 text-xs text-foreground/70">
+                {replied ? (
+                  <>
+                    <span className="font-medium">{nameOf(replied.sender_id)}</span>: {bodyToPlainText(replied.body, nameOf).slice(0, 120)}
+                  </>
+                ) : (
+                  'Membalas pesan sebelumnya'
+                )}
+              </div>
+            ) : null}
+            {message.body !== '' ? <MessageBody body={message.body} nameOf={nameOf} selfId={selfId} /> : null}
+            {message.body === '' && message.files.length === 0 ? (
+              <p className="text-sm text-foreground/65 italic">File tidak lagi tersedia.</p>
+            ) : null}
+            {message.files.length > 0 ? (
+              <div className="mt-1 flex flex-col gap-1">
+                {message.files.map((file) => (
+                  <FileChip key={file.id} file={file} />
+                ))}
+              </div>
+            ) : null}
+          </MessageBubble>
+          <Button
+            size="icon-xs"
+            variant="ghost"
+            className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+            aria-haspopup="menu"
+            aria-label="Opsi pesan"
+            onClick={(event) => {
+              openContextMenuFrom(event.currentTarget)
+            }}
+          >
+            <ChevronDownIcon />
+          </Button>
         </div>
-        {message.reply_to !== null ? (
-          <div className="my-1 border-l-2 border-muted-foreground/30 pl-2 text-xs text-muted-foreground">
-            {replied ? (
-              <>
-                <span className="font-medium">{nameOf(replied.sender_id)}</span>: {bodyToPlainText(replied.body, nameOf).slice(0, 120)}
-              </>
-            ) : (
-              'Membalas pesan sebelumnya'
-            )}
-          </div>
-        ) : null}
-        {message.body !== '' ? <MessageBody body={message.body} nameOf={nameOf} selfId={selfId} /> : null}
-        {message.files.length > 0 ? (
-          <div className="mt-1 flex flex-col gap-1">
-            {message.files.map((file) => (
-              <FileChip key={file.id} file={file} />
-            ))}
-          </div>
-        ) : null}
-      </div>
-      <Button
-        size="icon-xs"
-        variant="ghost"
-        className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-        aria-label="Balas"
-        onClick={() => {
-          onReply(message)
+      </ContextMenuTrigger>
+      <ContextMenuContent
+        onCloseAutoFocus={(event) => {
+          if (replying.current) {
+            replying.current = false
+            event.preventDefault()
+          }
         }}
       >
-        <ReplyIcon />
-      </Button>
-    </div>
+        <ContextMenuItem
+          onSelect={() => {
+            replying.current = true
+            onReply(message)
+          }}
+        >
+          <ReplyIcon />
+          Balas
+        </ContextMenuItem>
+        {message.body !== '' ? (
+          <ContextMenuItem
+            onSelect={() => {
+              void copyText(bodyToPlainText(message.body, nameOf))
+            }}
+          >
+            <CopyIcon />
+            Salin teks
+          </ContextMenuItem>
+        ) : null}
+        {message.files.map((file) => (
+          <Fragment key={file.id}>
+            <ContextMenuSeparator />
+            <FileMenuItems file={file} own={own} />
+          </Fragment>
+        ))}
+      </ContextMenuContent>
+    </ContextMenu>
   )
 }
 
@@ -71,15 +142,17 @@ interface PendingItemProps {
 
 export function PendingItem({ pending, selfId, nameOf, onRetry, onDiscard }: PendingItemProps) {
   return (
-    <div className="flex gap-3 rounded-lg px-2 py-1.5 opacity-70">
-      <div className="min-w-0 flex-1">
-        <div className="flex items-baseline gap-2">
-          <span className="text-sm font-medium text-sky-700">Anda</span>
-          <span className="text-xs text-muted-foreground">{pending.status === 'sending' ? 'Mengirim...' : 'Gagal terkirim'}</span>
-        </div>
+    <div className="flex justify-end px-2 pt-2">
+      <MessageBubble
+        own
+        sender="Anda"
+        showSender={false}
+        footer={pending.status === 'sending' ? 'Mengirim...' : 'Gagal terkirim'}
+        className={pending.status === 'sending' ? 'opacity-70' : 'ring-1 ring-destructive/50'}
+      >
         <MessageBody body={pending.body} nameOf={nameOf} selfId={selfId} />
         {pending.status === 'failed' ? (
-          <div className="mt-1 flex items-center gap-2 text-xs">
+          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
             {pending.error ? <span className="text-destructive">{pending.error}</span> : null}
             <Button
               size="xs"
@@ -101,7 +174,7 @@ export function PendingItem({ pending, selfId, nameOf, onRetry, onDiscard }: Pen
             </Button>
           </div>
         ) : null}
-      </div>
+      </MessageBubble>
     </div>
   )
 }
