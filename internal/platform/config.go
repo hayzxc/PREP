@@ -6,6 +6,10 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
+
+	// Windows and minimal containers ship without an IANA time zone database.
+	_ "time/tzdata"
 )
 
 type Config struct {
@@ -19,11 +23,13 @@ type Config struct {
 	S3SecretKey string
 	ClamAVAddr  string
 	MaxUploadMB int64
+	Office      *time.Location
 }
 
 const (
 	defaultListenAddr  = "127.0.0.1:8080"
 	defaultMaxUploadMB = 100
+	defaultTimezone    = "Asia/Jakarta"
 )
 
 func LoadConfig(getenv func(string) string) (Config, error) {
@@ -67,6 +73,15 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		}
 		cfg.MaxUploadMB = v
 	}
+	timezone := strings.TrimSpace(getenv("OFFICE_TIMEZONE"))
+	if timezone == "" {
+		timezone = defaultTimezone
+	}
+	office, err := time.LoadLocation(timezone)
+	if err != nil {
+		return Config{}, fmt.Errorf("config: OFFICE_TIMEZONE: %w", err)
+	}
+	cfg.Office = office
 	return cfg, nil
 }
 

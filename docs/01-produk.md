@@ -15,7 +15,8 @@ Satu tempat untuk komunikasi antar divisi, pengiriman file yang terkontrol, dan 
 
 | Istilah | Arti | Nilai di kode |
 | --- | --- | --- |
-| Admin | Pengelola akun dan divisi | `admin` |
+| Admin | Pengelola akun dan divisi, dengan akses ke semua modul | `admin` |
+| HR | Pengelola data karyawan dan penggajian | `hr` |
 | Kepala divisi | Pemberi dan peninjau tugas di divisinya | `head` |
 | Staff | Pelaksana tugas | `staff` |
 | DM | Chat dua orang | `dm` |
@@ -30,5 +31,8 @@ Satu tempat untuk komunikasi antar divisi, pengiriman file yang terkontrol, dan 
 | Chat | DM, channel divisi dan antar divisi, mention, balasan | Reaksi, thread, pencarian lanjutan |
 | File | Kirim ke user, channel, atau tugas; status unduh; cabut akses | Folder, versi, masa berlaku |
 | Tugas | Buat, tenggat, prioritas, status, lampiran, komentar | Tugas berulang, laporan kinerja |
+| Persetujuan | Ajukan, setujui atau tolak dengan catatan, riwayat, dipakai ulang modul lain | Persetujuan bertahap, delegasi, lampiran |
+| HRIS | Data karyawan dan mutasi, absensi, cuti dan izin, penggajian, slip gaji | Jatah cuti tahunan, jam kerja dan keterlambatan, lampiran surat dokter |
+| Profil | Foto profil, data kepegawaian sendiri | Ubah password sendiri |
 | Notifikasi | Di aplikasi dan notifikasi browser saat aplikasi terbuka | Email, push mobile |
 | Suara dan video | Tidak ada | Rapat dengan LiveKit |

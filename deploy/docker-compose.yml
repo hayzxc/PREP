@@ -82,6 +82,7 @@ services:
       APP_ORIGIN: https://${APP_DOMAIN:?APP_DOMAIN belum di-set}
       LISTEN_ADDR: 0.0.0.0:8080
       TRUST_PROXY: "true"
+      OFFICE_TIMEZONE: ${OFFICE_TIMEZONE:-Asia/Jakarta}
       S3_ENDPOINT: http://storage:8333
       S3_BUCKET: ${S3_BUCKET:?S3_BUCKET belum di-set}
       S3_ACCESS_KEY: ${S3_ACCESS_KEY:?S3_ACCESS_KEY belum di-set}

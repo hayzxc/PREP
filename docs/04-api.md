@@ -23,6 +23,7 @@ Login membuat cookie `HttpOnly`, `Secure`, `SameSite=Lax`. Masa berlaku awal 7 h
 | 413 | `file_too_large` | Melebihi batas |
 | 422 | `file_rejected` | Tipe ditolak atau terdeteksi virus |
 | 429 | `rate_limited` | Terlalu banyak percobaan |
+| 409 | `already_clocked_in`, `already_clocked_out`, `duplicate_period` | Absen atau periode penggajian sudah ada |
 | 405 | `method_not_allowed` | Method tidak didukung endpoint |
 | 500 | `internal_error` | Kesalahan server; detail tidak dikirim ke klien |
 | 503 | `scanner_unavailable` | ClamAV tidak bisa dihubungi |
@@ -39,8 +40,11 @@ Endpoint daftar mengembalikan `{ "items": [ ... ] }`. Endpoint dengan `before` m
 | --- | --- | --- |
 | `POST /auth/login` | `email`, `password` | Masuk |
 | `POST /auth/logout` | | Cabut sesi |
-| `GET /me` | | Profil sendiri |
-| `GET /users` | `division_id?` | Direktori: `id`, `name`, `role`, `division_id`, `is_active`; admin juga mendapat `email`, `created_at` |
+| `GET /me` | | Profil sendiri, termasuk `avatar_id` |
+| `POST /me/avatar` | multipart `file` (JPG atau PNG, maks 2 MB) | Ganti foto profil. Menjawab `avatar_id` |
+| `DELETE /me/avatar` | | Hapus foto profil |
+| `GET /users/{id}/avatar` | | Foto profil (JPEG). 404 jika tidak ada |
+| `GET /users` | `division_id?` | Direktori: `id`, `name`, `role`, `division_id`, `is_active`, `avatar_id`; admin juga mendapat `email`, `created_at` |
 | `POST /users` | `name`, `email`, `password`, `role`, `division_id` | Buat akun |
 | `PATCH /users/{id}` | `name?`, `role?`, `division_id?`, `is_active?` | Ubah akun |
 | `GET /divisions` | | Daftar divisi |
@@ -58,12 +62,32 @@ Endpoint daftar mengembalikan `{ "items": [ ... ] }`. Endpoint dengan `before` m
 | `GET /files/{id}/download` | | Unduh |
 | `DELETE /files/{id}/recipients/{userId}` | | Cabut akses satu penerima |
 | `DELETE /files/{id}` | | Cabut akses semua selain pemilik |
-| `GET /tasks` | `scope=mine` atau `division` | Daftar tugas |
+| `GET /tasks` | `scope=mine`, `division`, atau `all` (hanya admin, bawaan untuk admin) | Daftar tugas |
 | `POST /tasks` | `title`, `description?`, `priority?`, `due_at?`, `assignee_ids` | Buat tugas |
 | `GET /tasks/{id}` | | Detail, komentar, riwayat, lampiran |
 | `PATCH /tasks/{id}` | `title?`, `description?`, `priority?`, `due_at?` | Ubah tugas |
 | `PATCH /tasks/{id}/assignees/{userId}` | `status`, `note?` | Ubah status |
 | `POST /tasks/{id}/comments` | `body` | Komentar |
+| `GET /approvals` | `scope=mine`, `inbox`, atau `decided`; `before?` | Pengajuan sendiri, yang menunggu keputusan saya, atau yang sudah selesai |
+| `POST /approvals` | `title`, `description?`, `approver_id` (wajib untuk staff dan HR, dilarang untuk kepala) | Ajukan persetujuan |
+| `GET /approvals/{id}` | | Detail dan riwayat |
+| `POST /approvals/{id}/decision` | `status` (`approved` atau `rejected`), `note` (wajib jika menolak) | Putuskan |
+| `POST /approvals/{id}/cancel` | | Batalkan pengajuan sendiri |
+| `GET /hris/summary` | | Jumlah karyawan aktif dan siapa yang tidak masuk hari ini |
+| `GET /hris/employees` | `division_id?` | Data karyawan |
+| `GET /hris/employees/me` | | Data kepegawaian sendiri |
+| `PATCH /hris/employees/{id}` | Field data karyawan, `division_id?`, `mutation_reason?`, `effective_date?` | Ubah data karyawan |
+| `GET /hris/employees/{id}/mutations` | | Riwayat mutasi |
+| `GET /hris/attendance` | `scope=mine`, `division`, atau `all`; `month?` (`YYYY-MM`) | Rekap absensi |
+| `GET /hris/attendance/today` | | Absensi sendiri hari ini |
+| `POST /hris/attendance/clock-in`, `clock-out` | `note?` | Absen masuk atau pulang |
+| `GET /hris/leaves` | `scope=mine` atau `all` | Cuti dan izin |
+| `POST /hris/leaves` | `leave_type`, `start_date`, `end_date`, `reason`, `approver_id` (wajib untuk staff dan HR, dilarang untuk kepala) | Ajukan cuti atau izin. Putuskan atau batalkan lewat `/approvals/{approval_id}` |
+| `GET /hris/payrolls`, `GET /hris/payrolls/{id}` | | Periode penggajian |
+| `POST /hris/payrolls` | `period_month` | Buat draf periode |
+| `PATCH /hris/payrolls/{id}/items/{itemId}` | `base_salary?`, `allowances?`, `overtime_pay?`, `deductions?`, `note?` | Ubah draf satu karyawan |
+| `POST /hris/payrolls/{id}/finalize` | | Finalisasi periode |
+| `GET /hris/payslips/me`, `GET /hris/payslips/me/{id}` | | Slip gaji sendiri |
 | `GET /notifications` | `before?` | Daftar notifikasi |
 | `POST /notifications/read` | `ids` | Tandai dibaca |
 | `GET /audit-logs` | `before?` | Audit log |
@@ -88,6 +112,8 @@ Amplop pesan:
 | `file.received` | server ke klien | `file_id`, `sender_id`, `original_name` |
 | `task.assigned` | server ke klien | `task_id` |
 | `task.updated` | server ke klien | `task_id`, `user_id`, `status` |
+| `approval.requested` | server ke klien | `approval_id`, `requester_id` |
+| `approval.updated` | server ke klien | `approval_id`, `requester_id`, `actor_id`, `status` |
 
 Mengirim pesan dilakukan lewat REST, bukan WebSocket.
 
@@ -101,6 +127,8 @@ Mengirim pesan dilakukan lewat REST, bukan WebSocket.
 | `file.received` | `file_id`, `sender_id`, `original_name` | file, hanya untuk penerima langsung (`recipient_ids`) |
 | `task.assigned` | `task_id` | tugas |
 | `task.updated` | `task_id`, `user_id`, `status` | tugas |
+| `approval.requested` | `approval_id`, `requester_id` | persetujuan, untuk penyetuju |
+| `approval.updated` | `approval_id`, `requester_id`, `actor_id`, `status` | persetujuan, untuk pengaju (keputusan) atau penyetuju (pembatalan) |
 
 Objek pesan:
 
@@ -123,4 +151,4 @@ Setelah koneksi putus, klien:
 
 1. Menyambung ulang dengan jeda yang membesar.
 2. Mengambil pesan terlewat dengan `after=<id terakhir>` per percakapan.
-3. Memuat ulang daftar percakapan, tugas, dan notifikasi.
+3. Memuat ulang daftar percakapan, tugas, persetujuan, dan notifikasi.

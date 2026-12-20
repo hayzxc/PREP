@@ -8,7 +8,42 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
+
+type Approval struct {
+	ID          uuid.UUID
+	RequesterID uuid.UUID
+	ApproverID  *uuid.UUID
+	SubjectType string
+	SubjectID   *uuid.UUID
+	Title       string
+	Description *string
+	Status      string
+	DecidedBy   *uuid.UUID
+	DecidedAt   *time.Time
+	CreatedAt   time.Time
+}
+
+type ApprovalHistory struct {
+	ID         int64
+	ApprovalID uuid.UUID
+	ActorID    uuid.UUID
+	FromStatus *string
+	ToStatus   string
+	Note       *string
+	CreatedAt  time.Time
+}
+
+type AttendanceLog struct {
+	ID         uuid.UUID
+	UserID     uuid.UUID
+	WorkDate   pgtype.Date
+	ClockInAt  *time.Time
+	ClockOutAt *time.Time
+	Status     string
+	Note       *string
+}
 
 type AuditLog struct {
 	ID         int64
@@ -41,6 +76,34 @@ type Division struct {
 	Name string
 }
 
+type EmployeeMutation struct {
+	ID             uuid.UUID
+	UserID         uuid.UUID
+	FromDivisionID *uuid.UUID
+	ToDivisionID   *uuid.UUID
+	FromJobTitle   *string
+	ToJobTitle     *string
+	EffectiveDate  pgtype.Date
+	Reason         *string
+	CreatedBy      uuid.UUID
+	CreatedAt      time.Time
+}
+
+type EmployeeProfile struct {
+	UserID           uuid.UUID
+	EmployeeCode     *string
+	JobTitle         *string
+	EmploymentStatus string
+	JoinedAt         pgtype.Date
+	Phone            *string
+	Address          *string
+	BankName         *string
+	BankAccount      *string
+	BaseSalary       int64
+	Allowances       int64
+	UpdatedAt        time.Time
+}
+
 type File struct {
 	ID           uuid.UUID
 	OwnerID      uuid.UUID
@@ -65,6 +128,30 @@ type FileRecipient struct {
 	RevokedAt *time.Time
 }
 
+type LeaveBalance struct {
+	UserID    uuid.UUID
+	Year      int32
+	LeaveType string
+	TotalDays int32
+	UsedDays  int32
+}
+
+type LeaveRequest struct {
+	ID         uuid.UUID
+	UserID     uuid.UUID
+	DivisionID *uuid.UUID
+	LeaveType  string
+	StartDate  pgtype.Date
+	EndDate    pgtype.Date
+	DaysCount  int32
+	Reason     string
+	Status     string
+	ReviewedBy *uuid.UUID
+	ReviewedAt *time.Time
+	ReviewNote *string
+	CreatedAt  time.Time
+}
+
 type Message struct {
 	ID             int64
 	ConversationID uuid.UUID
@@ -87,6 +174,29 @@ type Notification struct {
 	Payload   []byte
 	ReadAt    *time.Time
 	CreatedAt time.Time
+}
+
+type PayrollItem struct {
+	ID          uuid.UUID
+	PeriodID    uuid.UUID
+	UserID      uuid.UUID
+	BaseSalary  int64
+	Allowances  int64
+	OvertimePay int64
+	Deductions  int64
+	NetSalary   int64
+	Note        *string
+	UpdatedAt   time.Time
+}
+
+type PayrollPeriod struct {
+	ID          uuid.UUID
+	PeriodMonth string
+	Status      string
+	CreatedBy   uuid.UUID
+	FinalizedBy *uuid.UUID
+	FinalizedAt *time.Time
+	CreatedAt   time.Time
 }
 
 type Session struct {
@@ -148,4 +258,5 @@ type User struct {
 	Role         string
 	IsActive     bool
 	CreatedAt    time.Time
+	AvatarID     *uuid.UUID
 }

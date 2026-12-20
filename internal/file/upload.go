@@ -195,11 +195,11 @@ func checkTaskAttach(ctx context.Context, q *store.Queries, userID, taskID uuid.
 	if !open {
 		return platform.ErrForbidden
 	}
-	isHead, err := q.IsDivisionHead(ctx, store.IsDivisionHeadParams{UserID: userID, DivisionID: &divisionID})
+	manages, err := q.ManagesTasksOf(ctx, store.ManagesTasksOfParams{UserID: userID, DivisionID: &divisionID})
 	if err != nil {
-		return fmt.Errorf("check division head: %w", err)
+		return fmt.Errorf("check task manager: %w", err)
 	}
-	if isHead || isOpenStatus(ownStatus) {
+	if manages || isOpenStatus(ownStatus) {
 		return nil
 	}
 	return platform.ErrForbidden

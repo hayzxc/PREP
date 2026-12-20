@@ -132,7 +132,8 @@ func TestAccountAndDivisionManagement_StaffAndHeadForbidden(t *testing.T) {
 	target := testdb.CreateUser(t, e.pool, contract.RoleStaff, &e.division)
 	newUser := map[string]any{"name": "Baru", "email": "baru@kantor.test", "password": "rahasia-123", "role": "staff", "division_id": e.division}
 
-	for _, actor := range []contract.Actor{e.head, e.staff} {
+	hr := testdb.CreateUser(t, e.pool, contract.RoleHR, &e.division)
+	for _, actor := range []contract.Actor{e.head, e.staff, hr} {
 		t.Run(actor.Role, func(t *testing.T) {
 			requests := []struct {
 				method, path string
@@ -257,6 +258,18 @@ func TestCreateUser_AdminCreatesAccount(t *testing.T) {
 	if n := testdb.Count(t, e.pool, "select count(*) from audit_logs where detail::text like '%rahasia%'"); n != 0 {
 		t.Fatal("password written to audit log")
 	}
+
+	hrRec := e.do(t, e.admin, http.MethodPost, "/users", map[string]any{
+		"name": "Sari", "email": "Sari@Kantor.test", "password": "rahasia-123", "role": "hr", "division_id": e.division,
+	})
+	apitest.RequireStatus(t, hrRec, http.StatusCreated)
+	hrUser := apitest.Decode[org.User](t, hrRec)
+	if hrUser.Email != "sari@kantor.test" || hrUser.Role != contract.RoleHR || hrUser.DivisionID == nil || *hrUser.DivisionID != e.division {
+		t.Fatalf("hr user = %+v", hrUser)
+	}
+	if len(e.channels.synced) != 2 || e.channels.synced[1].userID != hrUser.ID || *e.channels.synced[1].divisionID != e.division {
+		t.Fatalf("SyncMember calls = %+v", e.channels.synced)
+	}
 }
 
 func TestCreateUser_ValidationError(t *testing.T) {
@@ -278,6 +291,7 @@ func TestCreateUser_ValidationError(t *testing.T) {
 		return body
 	}
 	cases := map[string]any{
+		"hr without division":    base(map[string]any{"role": "hr", "division_id": nil}),
 		"head without division":  base(map[string]any{"role": "head", "division_id": nil}),
 		"staff without division": base(map[string]any{"division_id": nil}),
 		"staff null division":    `{"name":"Andi","email":"andi@kantor.test","password":"rahasia-123","role":"staff","division_id":null}`,
@@ -392,6 +406,13 @@ func TestUpdateUser_RoleConsistency(t *testing.T) {
 	}
 
 	apitest.RequireError(t, e.do(t, e.admin, http.MethodPatch, path, map[string]any{"role": "staff"}), http.StatusBadRequest, "validation_error")
+	apitest.RequireError(t, e.do(t, e.admin, http.MethodPatch, path, map[string]any{"role": "hr"}), http.StatusBadRequest, "validation_error")
+
+	hrRec := e.do(t, e.admin, http.MethodPatch, path, map[string]any{"role": "hr", "division_id": e.division})
+	apitest.RequireStatus(t, hrRec, http.StatusOK)
+	if got := apitest.Decode[org.User](t, hrRec); got.Role != contract.RoleHR || got.DivisionID == nil || *got.DivisionID != e.division {
+		t.Fatalf("hr user = %+v", got)
+	}
 }
 
 func TestUpdateUser_AdminCannotDemoteOrDeactivateSelf(t *testing.T) {

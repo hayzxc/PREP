@@ -1,6 +1,7 @@
 import { ChevronDownIcon, CopyIcon, ReplyIcon } from 'lucide-react'
 import { Fragment, useRef } from 'react'
 import type { Message } from '@/api/schemas'
+import { UserAvatar } from '@/components/UserAvatar'
 import { Button } from '@/components/ui/button'
 import {
   ContextMenu,
@@ -33,11 +34,12 @@ interface MessageItemProps {
   continued: boolean
   replied: Message | null
   selfId: string
+  avatarId?: string | null
   nameOf: (userId: string) => string
   onReply: (message: Message) => void
 }
 
-export function MessageItem({ message, continued, replied, selfId, nameOf, onReply }: MessageItemProps) {
+export function MessageItem({ message, continued, replied, selfId, avatarId, nameOf, onReply }: MessageItemProps) {
   const own = message.sender_id === selfId
   const replying = useRef(false)
   return (
@@ -47,6 +49,16 @@ export function MessageItem({ message, continued, replied, selfId, nameOf, onRep
           data-message-id={message.id}
           className={`group flex items-center gap-1 px-2 ${continued ? 'pt-0.5' : 'pt-2'} ${own ? 'flex-row-reverse' : ''}`}
         >
+          {own ? null : continued ? (
+            <span className="w-7 shrink-0" />
+          ) : (
+            <UserAvatar
+              userId={message.sender_id}
+              name={nameOf(message.sender_id)}
+              avatarId={avatarId}
+              className="size-7 self-start text-[0.625rem]"
+            />
+          )}
           <MessageBubble
             own={own}
             sender={own ? 'Anda' : nameOf(message.sender_id)}

@@ -11,10 +11,13 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"inventaris-kantor.local/internal/approval"
 	"inventaris-kantor.local/internal/audit"
 	"inventaris-kantor.local/internal/auth"
+	"inventaris-kantor.local/internal/avatar"
 	"inventaris-kantor.local/internal/chat"
 	"inventaris-kantor.local/internal/file"
+	"inventaris-kantor.local/internal/hris"
 	"inventaris-kantor.local/internal/notify"
 	"inventaris-kantor.local/internal/org"
 	"inventaris-kantor.local/internal/platform"
@@ -22,29 +25,38 @@ import (
 )
 
 type services struct {
-	hub    *chat.Hub
-	audit  *audit.Service
-	notify *notify.Service
-	chat   *chat.Service
-	task   *task.Service
-	auth   *auth.Service
-	org    *org.Service
+	hub      *chat.Hub
+	audit    *audit.Service
+	notify   *notify.Service
+	chat     *chat.Service
+	task     *task.Service
+	auth     *auth.Service
+	org      *org.Service
+	approval *approval.Service
+	hris     *hris.Service
 }
 
-func newServices(pool *pgxpool.Pool) services {
+func newServices(cfg platform.Config, pool *pgxpool.Pool) (services, error) {
 	hub := chat.NewHub()
 	auditSvc := audit.NewService(pool)
 	notifySvc := notify.NewService(pool)
 	chatSvc := chat.NewService(pool, hub, notifySvc, auditSvc)
-	return services{
-		hub:    hub,
-		audit:  auditSvc,
-		notify: notifySvc,
-		chat:   chatSvc,
-		task:   task.NewService(pool, hub, notifySvc),
-		auth:   auth.NewService(pool, auditSvc),
-		org:    org.NewService(pool, chatSvc, hub, auditSvc),
+	approvalSvc := approval.NewService(pool, hub, notifySvc)
+	hrisSvc, err := hris.NewService(pool, chatSvc, approvalSvc, auditSvc, cfg.Office)
+	if err != nil {
+		return services{}, err
 	}
+	return services{
+		hub:      hub,
+		audit:    auditSvc,
+		notify:   notifySvc,
+		chat:     chatSvc,
+		task:     task.NewService(pool, hub, notifySvc),
+		auth:     auth.NewService(pool, auditSvc),
+		org:      org.NewService(pool, chatSvc, hub, auditSvc),
+		approval: approvalSvc,
+		hris:     hrisSvc,
+	}, nil
 }
 
 func newStorage(cfg platform.Config) (*file.S3Storage, error) {
@@ -101,8 +113,11 @@ func trustProxyExposed(cfg platform.Config) bool {
 	return ip == nil || !ip.IsLoopback()
 }
 
-func newRouter(cfg platform.Config, pool *pgxpool.Pool, storage file.Storage, scanner file.Scanner) http.Handler {
-	svc := newServices(pool)
+func newRouter(cfg platform.Config, pool *pgxpool.Pool, storage file.Storage, scanner file.Scanner) (http.Handler, error) {
+	svc, err := newServices(cfg, pool)
+	if err != nil {
+		return nil, err
+	}
 	fileSvc := file.NewService(pool, storage, scanner, file.ConfigFrom(cfg), file.Deps{
 		Messenger:  svc.chat,
 		TaskAccess: svc.task,
@@ -118,6 +133,9 @@ func newRouter(cfg platform.Config, pool *pgxpool.Pool, storage file.Storage, sc
 		chat.NewHandler(svc.chat, svc.hub, cfg.AppOrigin),
 		file.NewHandler(fileSvc),
 		task.NewHandler(svc.task),
+		approval.NewHandler(svc.approval),
+		hris.NewHandler(svc.hris),
+		avatar.NewHandler(avatar.NewService(pool, storage, scanner)),
 		notify.NewHandler(svc.notify),
 	}
 
@@ -137,5 +155,5 @@ func newRouter(cfg platform.Config, pool *pgxpool.Pool, storage file.Storage, sc
 			}
 		})
 	})
-	return r
+	return r, nil
 }

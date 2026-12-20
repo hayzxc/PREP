@@ -58,10 +58,10 @@ describe('aksi status mengikuti tabel transisi docs/08', () => {
     }
   })
 
-  it('admin tidak mendapat aksi status tugas', () => {
-    for (const status of statuses) {
-      expect(targets(admin, status, ids.other)).toEqual([])
-    }
+  it('TASK-06: Admin mengelola tugas semua divisi', () => {
+    expect(targets(admin, 'review', ids.other)).toEqual(['done', 'in_progress', 'cancelled'])
+    expect(targets(admin, 'assigned', ids.other)).toEqual(['cancelled'])
+    expect(targets(admin, 'done', ids.other)).toEqual([])
   })
 })
 
@@ -93,9 +93,9 @@ describe('canAttachToTask', () => {
     expect(canAttachToTask(staff, { division_id: ids.division, assignees: [assignee('cancelled')] })).toBe(false)
   })
 
-  it('kepala divisi lain dan admin tidak boleh melampirkan', () => {
+  it('admin boleh melampirkan, kepala divisi lain tidak', () => {
     expect(canAttachToTask(otherHead, { division_id: ids.division, assignees: [] })).toBe(false)
-    expect(canAttachToTask(admin, { division_id: ids.division, assignees: [] })).toBe(false)
+    expect(canAttachToTask(admin, { division_id: ids.division, assignees: [] })).toBe(true)
   })
 })
 
@@ -110,10 +110,10 @@ describe('canEditTask', () => {
     expect(canEditTask(head, { division_id: ids.division, assignees: [row('done'), row('cancelled')] })).toBe(false)
   })
 
-  it('staff, admin, dan kepala divisi lain tidak bisa mengubah tugas', () => {
+  it('admin bisa mengubah tugas, staff dan kepala divisi lain tidak', () => {
     const task = { division_id: ids.division, assignees: [row('assigned')] }
     expect(canEditTask(staff, task)).toBe(false)
-    expect(canEditTask(admin, task)).toBe(false)
+    expect(canEditTask(admin, task)).toBe(true)
     expect(canEditTask(otherHead, task)).toBe(false)
   })
 })

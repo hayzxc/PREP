@@ -54,7 +54,7 @@ func (q *Queries) GetLoginUser(ctx context.Context, email string) (GetLoginUserR
 }
 
 const getProfile = `-- name: GetProfile :one
-select id, name, email, role, division_id
+select id, name, email, role, division_id, avatar_id
 from users
 where id = $1
 `
@@ -65,6 +65,7 @@ type GetProfileRow struct {
 	Email      string
 	Role       string
 	DivisionID *uuid.UUID
+	AvatarID   *uuid.UUID
 }
 
 func (q *Queries) GetProfile(ctx context.Context, id uuid.UUID) (GetProfileRow, error) {
@@ -76,6 +77,7 @@ func (q *Queries) GetProfile(ctx context.Context, id uuid.UUID) (GetProfileRow, 
 		&i.Email,
 		&i.Role,
 		&i.DivisionID,
+		&i.AvatarID,
 	)
 	return i, err
 }

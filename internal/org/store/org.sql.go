@@ -44,7 +44,7 @@ func (q *Queries) CreateDivision(ctx context.Context, arg CreateDivisionParams) 
 const createUser = `-- name: CreateUser :one
 insert into users (id, division_id, name, email, password_hash, role)
 values ($1, $2, $3, $4, $5, $6)
-returning id, name, email, role, division_id, is_active, created_at
+returning id, name, email, role, division_id, is_active, created_at, avatar_id
 `
 
 type CreateUserParams struct {
@@ -64,6 +64,7 @@ type CreateUserRow struct {
 	DivisionID *uuid.UUID
 	IsActive   bool
 	CreatedAt  time.Time
+	AvatarID   *uuid.UUID
 }
 
 func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (CreateUserRow, error) {
@@ -84,6 +85,7 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (CreateU
 		&i.DivisionID,
 		&i.IsActive,
 		&i.CreatedAt,
+		&i.AvatarID,
 	)
 	return i, err
 }
@@ -114,7 +116,7 @@ func (q *Queries) GetDivisionForUpdate(ctx context.Context, id uuid.UUID) (Divis
 }
 
 const getUserForUpdate = `-- name: GetUserForUpdate :one
-select id, name, email, role, division_id, is_active, created_at
+select id, name, email, role, division_id, is_active, created_at, avatar_id
 from users
 where id = $1
 for update
@@ -128,6 +130,7 @@ type GetUserForUpdateRow struct {
 	DivisionID *uuid.UUID
 	IsActive   bool
 	CreatedAt  time.Time
+	AvatarID   *uuid.UUID
 }
 
 func (q *Queries) GetUserForUpdate(ctx context.Context, id uuid.UUID) (GetUserForUpdateRow, error) {
@@ -141,6 +144,7 @@ func (q *Queries) GetUserForUpdate(ctx context.Context, id uuid.UUID) (GetUserFo
 		&i.DivisionID,
 		&i.IsActive,
 		&i.CreatedAt,
+		&i.AvatarID,
 	)
 	return i, err
 }
@@ -172,7 +176,7 @@ func (q *Queries) ListDivisions(ctx context.Context) ([]Division, error) {
 }
 
 const listUsers = `-- name: ListUsers :many
-select id, name, email, role, division_id, is_active, created_at
+select id, name, email, role, division_id, is_active, created_at, avatar_id
 from users
 where $1::uuid is null or division_id = $1::uuid
 order by name, id
@@ -186,6 +190,7 @@ type ListUsersRow struct {
 	DivisionID *uuid.UUID
 	IsActive   bool
 	CreatedAt  time.Time
+	AvatarID   *uuid.UUID
 }
 
 func (q *Queries) ListUsers(ctx context.Context, divisionID *uuid.UUID) ([]ListUsersRow, error) {
@@ -205,6 +210,7 @@ func (q *Queries) ListUsers(ctx context.Context, divisionID *uuid.UUID) ([]ListU
 			&i.DivisionID,
 			&i.IsActive,
 			&i.CreatedAt,
+			&i.AvatarID,
 		); err != nil {
 			return nil, err
 		}
@@ -278,7 +284,7 @@ const updateUser = `-- name: UpdateUser :one
 update users
 set name = $2, role = $3, division_id = $4, is_active = $5
 where id = $1
-returning id, name, email, role, division_id, is_active, created_at
+returning id, name, email, role, division_id, is_active, created_at, avatar_id
 `
 
 type UpdateUserParams struct {
@@ -297,6 +303,7 @@ type UpdateUserRow struct {
 	DivisionID *uuid.UUID
 	IsActive   bool
 	CreatedAt  time.Time
+	AvatarID   *uuid.UUID
 }
 
 func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) (UpdateUserRow, error) {
@@ -316,6 +323,7 @@ func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) (UpdateU
 		&i.DivisionID,
 		&i.IsActive,
 		&i.CreatedAt,
+		&i.AvatarID,
 	)
 	return i, err
 }

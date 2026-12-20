@@ -21,6 +21,8 @@ Baca file ini, lalu hanya dokumen yang relevan dengan tugasmu.
 | Roadmap | [docs/10-roadmap.md](docs/10-roadmap.md) |
 | Keputusan | [docs/11-keputusan.md](docs/11-keputusan.md) |
 | Pembagian sub-agent | [docs/12-orkestrasi.md](docs/12-orkestrasi.md) |
+| Persetujuan | [docs/13-persetujuan.md](docs/13-persetujuan.md) |
+| HRIS, cuti, dan profil | [docs/14-hris.md](docs/14-hris.md) |
 
 ## Perintah
 

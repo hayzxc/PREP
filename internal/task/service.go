@@ -30,6 +30,7 @@ const (
 
 	ScopeMine     = "mine"
 	ScopeDivision = "division"
+	ScopeAll      = "all"
 
 	maxTitleLength       = 200
 	maxDescriptionLength = 10000
@@ -39,7 +40,7 @@ const (
 )
 
 var (
-	errInvalidAssignees = platform.Validation("Penerima harus staff aktif di divisi Anda.")
+	errInvalidAssignees = platform.Validation("Penerima harus staff aktif di satu divisi. Kepala divisi hanya bisa memilih staff divisinya.")
 	errTaskClosed       = platform.NewError(http.StatusForbidden, "forbidden", "Tugas yang semua penerimanya sudah selesai atau dibatalkan tidak bisa diubah.")
 )
 
@@ -59,6 +60,17 @@ var transitions = map[transition]struct{}{
 
 func isRevision(from, to string) bool {
 	return from == StatusReview && to == StatusInProgress
+}
+
+func managesTasks(role string) bool {
+	return role == contract.RoleHead || role == contract.RoleAdmin
+}
+
+func transitionRole(role string) string {
+	if managesTasks(role) {
+		return contract.RoleHead
+	}
+	return role
 }
 
 func knownStatus(status string) bool {
@@ -154,7 +166,7 @@ func (s *Service) CanView(ctx context.Context, userID, taskID uuid.UUID) (bool, 
 }
 
 func (s *Service) authorize(ctx context.Context, actor contract.Actor, taskID uuid.UUID) error {
-	if actor.Role != contract.RoleHead && actor.Role != contract.RoleStaff {
+	if !managesTasks(actor.Role) && actor.Role != contract.RoleStaff {
 		return platform.ErrNotFound
 	}
 	ok, err := s.CanView(ctx, actor.ID, taskID)
@@ -168,18 +180,25 @@ func (s *Service) authorize(ctx context.Context, actor contract.Actor, taskID uu
 }
 
 func (s *Service) List(ctx context.Context, actor contract.Actor, scope string) ([]Task, error) {
-	if actor.Role != contract.RoleHead && actor.Role != contract.RoleStaff {
+	if !managesTasks(actor.Role) && actor.Role != contract.RoleStaff {
 		return nil, platform.ErrForbidden
 	}
 	if scope == "" {
 		scope = ScopeMine
+		if actor.Role == contract.RoleAdmin {
+			scope = ScopeAll
+		}
 	}
-	if scope != ScopeMine && scope != ScopeDivision {
-		return nil, platform.Validation("Parameter scope harus mine atau division.")
+	if scope != ScopeMine && scope != ScopeDivision && scope != ScopeAll {
+		return nil, platform.Validation("Parameter scope harus mine, division, atau all.")
 	}
 	var rows []store.Task
 	var err error
 	switch {
+	case (actor.Role == contract.RoleAdmin) != (scope == ScopeAll):
+		return nil, platform.ErrForbidden
+	case scope == ScopeAll:
+		rows, err = s.q.ListAllTasks(ctx)
 	case actor.Role == contract.RoleStaff && scope == ScopeDivision:
 		return nil, platform.ErrForbidden
 	case actor.Role == contract.RoleStaff:
@@ -348,10 +367,9 @@ type CreateInput struct {
 }
 
 func (s *Service) Create(ctx context.Context, actor contract.Actor, in CreateInput) (Task, error) {
-	if actor.Role != contract.RoleHead || actor.DivisionID == nil {
+	if !managesTasks(actor.Role) || (actor.Role == contract.RoleHead && actor.DivisionID == nil) {
 		return Task{}, platform.ErrForbidden
 	}
-	divisionID := *actor.DivisionID
 	title, err := cleanTitle(in.Title)
 	if err != nil {
 		return Task{}, err
@@ -382,15 +400,19 @@ func (s *Service) Create(ctx context.Context, actor contract.Actor, in CreateInp
 		if len(candidates) != len(assignees) {
 			return errInvalidAssignees
 		}
+		divisionID := actor.DivisionID
+		if actor.Role == contract.RoleAdmin {
+			divisionID = candidates[0].DivisionID
+		}
 		for _, c := range candidates {
-			if c.Role != contract.RoleStaff || !c.IsActive || c.DivisionID == nil || *c.DivisionID != divisionID {
+			if c.Role != contract.RoleStaff || !c.IsActive || c.DivisionID == nil || divisionID == nil || *c.DivisionID != *divisionID {
 				return errInvalidAssignees
 			}
 		}
 		row, err = q.CreateTask(ctx, store.CreateTaskParams{
 			ID:          uuid.New(),
 			CreatedBy:   actor.ID,
-			DivisionID:  divisionID,
+			DivisionID:  *divisionID,
 			Title:       title,
 			Description: description,
 			Priority:    priority,
@@ -442,7 +464,7 @@ func (s *Service) Update(ctx context.Context, actor contract.Actor, taskID uuid.
 	if err := s.authorize(ctx, actor, taskID); err != nil {
 		return Task{}, err
 	}
-	if actor.Role != contract.RoleHead {
+	if !managesTasks(actor.Role) {
 		return Task{}, platform.ErrForbidden
 	}
 	if !in.Title.Set && !in.Description.Set && !in.Priority.Set && !in.DueAt.Set {
@@ -566,7 +588,7 @@ func (s *Service) UpdateStatus(ctx context.Context, actor contract.Actor, taskID
 		if err != nil {
 			return fmt.Errorf("get assignee: %w", err)
 		}
-		if _, ok := transitions[transition{from: cur.Status, to: in.Status, role: actor.Role}]; !ok {
+		if _, ok := transitions[transition{from: cur.Status, to: in.Status, role: transitionRole(actor.Role)}]; !ok {
 			return platform.ErrInvalidTransition
 		}
 		if isRevision(cur.Status, in.Status) && note == nil {
@@ -587,11 +609,11 @@ func (s *Service) UpdateStatus(ctx context.Context, actor contract.Actor, taskID
 		if err != nil {
 			return fmt.Errorf("insert history: %w", err)
 		}
-		heads, err := q.ListDivisionHeads(ctx, &t.DivisionID)
+		reviewers, err := q.ListReviewers(ctx, store.ListReviewersParams{DivisionID: &t.DivisionID, CreatedBy: t.CreatedBy})
 		if err != nil {
-			return fmt.Errorf("list division heads: %w", err)
+			return fmt.Errorf("list reviewers: %w", err)
 		}
-		audience = uniqueIDs(append([]uuid.UUID{assigneeID}, heads...))
+		audience = uniqueIDs(append([]uuid.UUID{assigneeID}, reviewers...))
 		others := make([]uuid.UUID, 0, len(audience))
 		for _, id := range audience {
 			if id != actor.ID {

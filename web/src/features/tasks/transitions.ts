@@ -20,7 +20,10 @@ const staffMoves: Partial<Record<TaskStatus, StatusAction>> = {
 
 const cancellable: readonly TaskStatus[] = ['assigned', 'in_progress', 'review']
 
-export function isHeadOfTask(actor: TaskActor, task: Pick<Task, 'division_id'>): boolean {
+export function managesTask(actor: TaskActor, task: Pick<Task, 'division_id'>): boolean {
+  if (actor.role === 'admin') {
+    return true
+  }
   return actor.role === 'head' && actor.divisionId !== null && actor.divisionId === task.division_id
 }
 
@@ -36,7 +39,7 @@ export function availableActions(
     const move = staffMoves[assignee.status]
     return move ? [move] : []
   }
-  if (!isHeadOfTask(actor, task)) {
+  if (!managesTask(actor, task)) {
     return []
   }
   const actions: StatusAction[] = []
@@ -66,7 +69,7 @@ export function assigneeOverdue(task: Pick<Task, 'due_at'>, assignee: TaskAssign
 }
 
 export function canAttachToTask(actor: TaskActor, task: Pick<Task, 'division_id' | 'assignees'>): boolean {
-  if (isHeadOfTask(actor, task)) {
+  if (managesTask(actor, task)) {
     return true
   }
   if (actor.role !== 'staff') {
@@ -84,5 +87,5 @@ export const TASK_LIMITS = {
 } as const
 
 export function canEditTask(actor: TaskActor, task: Pick<Task, 'division_id' | 'assignees'>): boolean {
-  return isHeadOfTask(actor, task) && task.assignees.some((assignee) => !isFinal(assignee.status))
+  return managesTask(actor, task) && task.assignees.some((assignee) => !isFinal(assignee.status))
 }

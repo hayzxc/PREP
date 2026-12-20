@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { MainNav } from './MainNav'
-import { canOpen, navItemsFor } from './nav'
+import { canOpen, navItemsFor, resolveView } from './nav'
 
 describe('menu utama', () => {
   it('admin melihat menu Admin', () => {
@@ -27,12 +27,23 @@ describe('menu utama', () => {
   })
 
   it('menu File tidak ada karena file dikelola di Chat', () => {
-    for (const role of ['admin', 'head', 'staff'] as const) {
+    for (const role of ['admin', 'hr', 'head', 'staff'] as const) {
       expect(navItemsFor(role).map((item) => item.label)).not.toContain('File')
     }
   })
 
-  it('admin tidak mendapat menu Tugas karena tidak melihat tugas', () => {
-    expect(navItemsFor('admin').map((item) => item.view)).not.toContain('tasks')
+  it('tiap peran mendapat menu sesuai pekerjaannya', () => {
+    const labels = (role: 'admin' | 'hr' | 'head' | 'staff') => navItemsFor(role).map((item) => item.label)
+    expect(labels('staff')).toEqual(['Beranda', 'Chat', 'Cuti & Izin', 'Tugas', 'Profil'])
+    expect(labels('head')).toEqual(['Beranda', 'Chat', 'Cuti & Izin', 'Tugas', 'Persetujuan', 'HRIS', 'Profil'])
+    expect(labels('hr')).toEqual(['Beranda', 'Chat', 'Cuti & Izin', 'HRIS', 'Profil'])
+    expect(labels('admin')).toEqual(['Beranda', 'Chat', 'Tugas', 'Persetujuan', 'HRIS', 'Admin', 'Profil'])
+  })
+
+  it('notifikasi persetujuan membawa staff ke Cuti & Izin, halaman lain yang tertutup ke Beranda', () => {
+    expect(resolveView('staff', 'approvals')).toBe('leave')
+    expect(resolveView('head', 'approvals')).toBe('approvals')
+    expect(resolveView('staff', 'hris')).toBe('home')
+    expect(resolveView('admin', 'leave')).toBe('home')
   })
 })

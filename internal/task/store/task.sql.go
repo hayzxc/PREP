@@ -20,7 +20,8 @@ select exists (
   where t.id = $2::uuid
     and u.is_active
     and (
-      (u.role = 'head' and u.division_id = t.division_id)
+      u.role = 'admin'
+      or (u.role = 'head' and u.division_id = t.division_id)
       or (u.role = 'staff' and exists (
         select 1 from task_assignees ta where ta.task_id = t.id and ta.user_id = u.id
       ))
@@ -270,6 +271,41 @@ func (q *Queries) InsertHistory(ctx context.Context, arg InsertHistoryParams) er
 	return err
 }
 
+const listAllTasks = `-- name: ListAllTasks :many
+select id, created_by, division_id, title, description, priority, due_at, created_at
+from tasks
+order by created_at desc, id desc
+`
+
+func (q *Queries) ListAllTasks(ctx context.Context) ([]Task, error) {
+	rows, err := q.db.Query(ctx, listAllTasks)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Task
+	for rows.Next() {
+		var i Task
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedBy,
+			&i.DivisionID,
+			&i.Title,
+			&i.Description,
+			&i.Priority,
+			&i.DueAt,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAssignees = `-- name: ListAssignees :many
 select ta.task_id, ta.user_id, u.name, ta.status, ta.updated_at,
   (t.due_at is not null and t.due_at < now() and ta.status not in ('done', 'cancelled'))::boolean as overdue
@@ -358,33 +394,6 @@ func (q *Queries) ListComments(ctx context.Context, taskID uuid.UUID) ([]ListCom
 	return items, nil
 }
 
-const listDivisionHeads = `-- name: ListDivisionHeads :many
-select id
-from users
-where division_id = $1 and role = 'head' and is_active
-order by id
-`
-
-func (q *Queries) ListDivisionHeads(ctx context.Context, divisionID *uuid.UUID) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, listDivisionHeads, divisionID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []uuid.UUID
-	for rows.Next() {
-		var id uuid.UUID
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listHistory = `-- name: ListHistory :many
 select h.id, h.assignee_id, h.actor_id, a.name as actor_name, h.from_status, h.to_status, h.note, h.created_at
 from task_history h
@@ -426,6 +435,39 @@ func (q *Queries) ListHistory(ctx context.Context, taskID uuid.UUID) ([]ListHist
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listReviewers = `-- name: ListReviewers :many
+select id
+from users
+where is_active
+  and ((role = 'head' and division_id = $1) or (role = 'admin' and id = $2))
+order by id
+`
+
+type ListReviewersParams struct {
+	DivisionID *uuid.UUID
+	CreatedBy  uuid.UUID
+}
+
+func (q *Queries) ListReviewers(ctx context.Context, arg ListReviewersParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listReviewers, arg.DivisionID, arg.CreatedBy)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

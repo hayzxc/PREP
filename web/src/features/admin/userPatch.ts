@@ -10,7 +10,7 @@ export interface UserFormValues {
 
 export function placementError(role: Role, divisionId: string | null): string | null {
   if (role !== 'admin' && divisionId === null) {
-    return 'Kepala divisi dan staff wajib punya divisi.'
+    return 'HR, kepala divisi, dan staff wajib punya divisi.'
   }
   return null
 }

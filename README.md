@@ -3,13 +3,16 @@
 > [!WARNING]
 > **Proyek ini masih dalam pengerjaan (WIP).** Fitur, API, dan skema database masih bisa berubah. Belum siap dipakai di produksi.
 
-Sistem chat internal kantor dengan pengiriman file antar pengguna dan penugasan dari kepala divisi ke staff.
+Sistem internal kantor: chat dengan pengiriman file, penugasan, persetujuan, dan HRIS.
 
 ## Fitur
 
 - Chat: pesan langsung, channel divisi, dan channel antar divisi
 - File: dikirim dan dikelola dari chat, dengan pemindaian virus, status unduh, dan pencabutan akses
 - Tugas: tenggat, prioritas, status, lampiran, dan komentar
+- Persetujuan: ajukan, setujui atau tolak dengan catatan, riwayat, dan notifikasi; bisa dipakai modul lain
+- HRIS: data karyawan, absensi, cuti dan izin, penggajian, dan slip gaji
+- Beranda sesuai peran dan foto profil
 
 ## Teknologi
 

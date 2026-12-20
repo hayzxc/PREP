@@ -4,7 +4,8 @@ Terkait: [05-hak-akses.md](05-hak-akses.md), [04-api.md](04-api.md)
 
 ## Perilaku
 
-- Hanya kepala yang membuat tugas. `division_id` diambil dari sesi kepala, bukan dari input klien.
+- Kepala membuat tugas untuk divisinya. `division_id` diambil dari sesi kepala, bukan dari input klien.
+- Admin membuat tugas untuk divisi mana pun dan mengelola semua tugas seperti kepala. `division_id` diambil dari divisi penerima, dan semua penerima harus satu divisi.
 - Penerima tugas: staff aktif di divisi yang sama, minimal satu.
 - Tiap penerima punya status sendiri di `task_assignees`.
 - Setiap perubahan status ditulis ke `task_history` dan membuat notifikasi.
@@ -29,9 +30,9 @@ stateDiagram-v2
 | --- | --- | --- | --- |
 | `assigned` | `in_progress` | Staff penerima | |
 | `in_progress` | `review` | Staff penerima | Menyerahkan hasil |
-| `review` | `done` | Kepala | |
-| `review` | `in_progress` | Kepala | `note` wajib |
-| `assigned`, `in_progress`, `review` | `cancelled` | Kepala | |
+| `review` | `done` | Kepala atau admin | |
+| `review` | `in_progress` | Kepala atau admin | `note` wajib |
+| `assigned`, `in_progress`, `review` | `cancelled` | Kepala atau admin | |
 
 Perubahan lain ditolak dengan 409, termasuk transisi yang ada di tabel tetapi dilakukan peran yang salah. `done` dan `cancelled` bersifat final.
 
@@ -50,3 +51,4 @@ Dihitung saat dibaca, tidak disimpan: `due_at < now()` dan status bukan `done` a
 - [ ] TASK-03: Staff tidak bisa menandai tugasnya `done`.
 - [ ] TASK-04: Status satu penerima tidak mengubah status penerima lain.
 - [ ] TASK-05: Riwayat menampilkan pelaku, waktu, status lama, dan status baru.
+- [ ] TASK-06: Admin mengelola tugas semua divisi.

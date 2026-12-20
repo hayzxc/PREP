@@ -4,18 +4,28 @@ Default: tolak. Akses hanya diberikan oleh aturan di file ini.
 
 ## Matriks
 
-| Aksi | Admin | Kepala divisi | Staff |
-| --- | --- | --- | --- |
-| Kelola akun dan divisi | Ya | Tidak | Tidak |
-| Buat channel divisi | Ya | Divisinya | Tidak |
-| Buat channel antar divisi | Ya | Ya, ikut sebagai anggota | Tidak |
-| Kelola anggota channel | Ya | Channel divisinya | Tidak |
-| Mulai DM | Ya | Ya | Ya |
-| Baca dan kirim di percakapan | Jika anggota | Jika anggota | Jika anggota |
-| Buat tugas | Tidak | Untuk staff divisinya | Tidak |
-| Lihat tugas | Tidak | Semua di divisinya | Yang ditugaskan kepadanya |
-| Ubah status tugas | Tidak | `done`, revisi, `cancelled` | `in_progress`, `review` |
-| Lihat audit log | Ya | Tidak | Tidak |
+| Aksi | Admin | HR | Kepala divisi | Staff |
+| --- | --- | --- | --- | --- |
+| Kelola akun dan divisi | Ya | Tidak | Tidak | Tidak |
+| Buat channel divisi | Ya | Tidak | Divisinya | Tidak |
+| Buat channel antar divisi | Ya | Tidak | Ya, ikut sebagai anggota | Tidak |
+| Kelola anggota channel | Ya | Tidak | Channel divisinya | Tidak |
+| Mulai DM | Ya | Ya | Ya | Ya |
+| Baca dan kirim di percakapan | Jika anggota | Jika anggota | Jika anggota | Jika anggota |
+| Buat tugas | Untuk staff di satu divisi | Tidak | Untuk staff divisinya | Tidak |
+| Lihat tugas | Semua divisi | Tidak | Semua di divisinya | Yang ditugaskan kepadanya |
+| Ubah status tugas | `done`, revisi, `cancelled` | Tidak | `done`, revisi, `cancelled` | `in_progress`, `review` |
+| Buat pengajuan, termasuk cuti dan izin | Tidak | Ya, memilih penyetuju | Ya, diputuskan admin | Ya, memilih penyetuju |
+| Putuskan pengajuan | Dari kepala divisi, atau jika dipilih pengaju | Tidak | Jika dipilih pengaju | Tidak |
+| Lihat pengajuan | Jika pengaju atau penyetuju | Jika pengaju | Jika pengaju atau penyetuju | Jika pengaju |
+| Lihat semua cuti dan izin | Ya | Ya | Tidak | Tidak |
+| Lihat data karyawan | Semua, termasuk gaji | Semua, termasuk gaji | Divisinya, tanpa gaji, rekening, dan email | Miliknya sendiri |
+| Ubah data karyawan | Ya | Ya | Tidak | Tidak |
+| Lihat absensi | Semua | Semua | Divisinya | Miliknya sendiri |
+| Kelola penggajian | Ya | Ya | Tidak | Tidak |
+| Lihat slip gaji | Miliknya sendiri | Miliknya sendiri | Miliknya sendiri | Miliknya sendiri |
+| Ganti atau hapus foto profil | Miliknya sendiri | Miliknya sendiri | Miliknya sendiri | Miliknya sendiri |
+| Lihat audit log | Ya | Tidak | Tidak | Tidak |
 
 ## Aturan unduh file
 
@@ -31,6 +41,9 @@ boleh_unduh(user, file) =
 
 ## Aturan tambahan
 
+- Pengajuan hanya terlihat oleh pengaju dan penyetujunya. Orang lain mendapat 404, termasuk admin yang bukan penyetuju. Tidak ada yang bisa memutuskan pengajuannya sendiri. Hanya pengaju yang bisa membatalkan. Orang yang sudah memutuskan tetap bisa melihat pengajuan itu meski perannya berubah. Lihat [13-persetujuan.md](13-persetujuan.md).
+- Admin dan HR melihat data cuti dan izin semua orang dari HRIS, tetapi pengajuan umum orang lain tetap tertutup. Lihat [14-hris.md](14-hris.md).
+- Membuka semua modul untuk admin tidak membuka DM dan file pribadi. Lampiran tugas bisa dibuka admin karena admin melihat tugasnya.
 - User nonaktif tidak bisa login. Semua sesinya dicabut dan WebSocket-nya diputus.
 - Admin tidak bisa mengubah perannya sendiri atau menonaktifkan akunnya sendiri, sehingga selalu ada admin aktif.
 - Mengubah peran user menjadi `admin` wajib mengirim `division_id: null` secara eksplisit.
@@ -39,13 +52,13 @@ boleh_unduh(user, file) =
 - Channel divisi tambahan dibuat admin (dengan `division_id`) atau kepala divisi itu. Kepala pembuatnya otomatis menjadi anggota. Anggota lain dipilih manual dari user divisi itu; admin hanya masuk jika ditambahkan.
 - Admin bisa melihat daftar semua channel non-DM (`scope=all`) tanpa isi pesan, untuk mengelola anggota tanpa menjadi anggota.
 - Pindah divisi atau menjadi admin mengeluarkan user dari semua channel divisi lamanya.
-- Lampiran tugas boleh ditambahkan oleh kepala divisi tugas itu dan oleh staff penerimanya selama status penerima itu belum `done` atau `cancelled`.
+- Lampiran tugas boleh ditambahkan oleh admin, kepala divisi tugas itu, dan staff penerimanya selama status penerima itu belum `done` atau `cancelled`.
 - Pencabutan file hanya oleh pemiliknya. Pencabutan tidak menghapus objek di penyimpanan.
 - Penerima yang aksesnya dicabut tidak lagi melihat file itu (nama, ukuran, ID) di pesan DM-nya. Pengirim tetap melihatnya.
 - Unduhan dan upgrade WebSocket yang datang dari situs lain (`Sec-Fetch-Site: cross-site`) ditolak.
 - Staff hanya melihat baris penugasan dan riwayat miliknya sendiri pada tugas yang sama; komentar dan lampiran terlihat semua penerima.
 - Tugas yang semua penerimanya sudah `done` atau `cancelled` tidak bisa diubah lagi dan tidak bisa diberi lampiran baru (403). Komentar tetap boleh.
-- Admin mendapat 404 untuk tugas tertentu (`/tasks/{id}` dan turunannya), dan 403 untuk daftar serta pembuatan tugas.
+- HR mendapat 403 untuk daftar dan pembuatan tugas, dan 404 untuk tugas tertentu.
 - Harus selalu ada minimal satu admin aktif. Perubahan yang membuat jumlah admin aktif menjadi nol ditolak.
 - Admin mengelola channel tanpa otomatis menjadi anggotanya, sehingga tidak bisa membaca isinya kecuali ditambahkan. Penambahan dicatat di audit log.
 - Bantuan lintas divisi: kepala meminta lewat DM atau channel antar divisi, lalu kepala divisi tujuan yang membuat tugas. Tidak ada fitur permintaan khusus di MVP.
@@ -57,3 +70,5 @@ boleh_unduh(user, file) =
 - Bukan anggota mendapat 404 saat membaca pesan.
 - Bukan penerima mendapat 404 saat mengunduh.
 - Admin mendapat 404 saat membuka DM orang lain.
+- Kepala tidak melihat gaji karyawan dan tidak bisa membuka penggajian.
+- Staff tidak bisa melihat data karyawan, absensi, atau cuti orang lain.

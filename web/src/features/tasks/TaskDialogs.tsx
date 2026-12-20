@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState, type SubmitEvent } from 'react'
 import { createTask, updateTask, type UpdateTaskInput } from '@/api/endpoints'
-import { queryKeys } from '@/api/queries'
+import { queryKeys, useDivisions } from '@/api/queries'
 import { taskPrioritySchema, type Task, type TaskPriority, type User } from '@/api/schemas'
 import { InlineError } from '@/components/ErrorNotice'
 import { UserPicker } from '@/components/UserPicker'
@@ -90,11 +90,12 @@ function TaskFields({ title, setTitle, description, setDescription, priority, se
 
 interface CreateTaskDialogProps {
   staff: User[]
+  anyDivision: boolean
   onClose: () => void
   onCreated: (task: Task) => void
 }
 
-export function CreateTaskDialog({ staff, onClose, onCreated }: CreateTaskDialogProps) {
+export function CreateTaskDialog({ staff, anyDivision, onClose, onCreated }: CreateTaskDialogProps) {
   const client = useQueryClient()
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
@@ -102,6 +103,9 @@ export function CreateTaskDialog({ staff, onClose, onCreated }: CreateTaskDialog
   const [due, setDue] = useState('')
   const [assigneeIds, setAssigneeIds] = useState<string[]>([])
   const [formError, setFormError] = useState<string | null>(null)
+  const divisions = useDivisions()
+  const [divisionId, setDivisionId] = useState('')
+  const candidates = anyDivision ? staff.filter((user) => user.division_id === divisionId) : staff
   const mutation = useMutation({
     mutationFn: () =>
       createTask({
@@ -139,7 +143,9 @@ export function CreateTaskDialog({ staff, onClose, onCreated }: CreateTaskDialog
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Buat tugas</DialogTitle>
-          <DialogDescription>Penerima: staff aktif di divisi Anda.</DialogDescription>
+          <DialogDescription>
+            {anyDivision ? 'Penerima: staff aktif di divisi yang Anda pilih.' : 'Penerima: staff aktif di divisi Anda.'}
+          </DialogDescription>
         </DialogHeader>
         <form className="space-y-3" onSubmit={submit}>
           <TaskFields
@@ -152,9 +158,35 @@ export function CreateTaskDialog({ staff, onClose, onCreated }: CreateTaskDialog
             due={due}
             setDue={setDue}
           />
+          {anyDivision ? (
+            <div className="space-y-1.5">
+              <Label htmlFor="task-division">Divisi</Label>
+              <NativeSelect
+                id="task-division"
+                className="w-full"
+                value={divisionId}
+                onChange={(event) => {
+                  setDivisionId(event.target.value)
+                  setAssigneeIds([])
+                }}
+              >
+                <NativeSelectOption value="">Pilih divisi</NativeSelectOption>
+                {(divisions.data ?? []).map((division) => (
+                  <NativeSelectOption key={division.id} value={division.id}>
+                    {division.name}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </div>
+          ) : null}
           <div className="space-y-1.5">
             <Label>Penerima</Label>
-            <UserPicker users={staff} selected={assigneeIds} onChange={setAssigneeIds} emptyText="Tidak ada staff aktif di divisi Anda." />
+            <UserPicker
+              users={candidates}
+              selected={assigneeIds}
+              onChange={setAssigneeIds}
+              emptyText={anyDivision && divisionId === '' ? 'Pilih divisi dulu.' : 'Tidak ada staff aktif di divisi ini.'}
+            />
           </div>
           {formError ? (
             <p role="alert" className="text-sm text-destructive">

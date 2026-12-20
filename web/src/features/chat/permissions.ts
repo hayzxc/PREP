@@ -9,6 +9,7 @@ export function channelTypesFor(role: Role): ChannelType[] {
       return ['division', 'cross']
     case 'head':
       return ['division', 'cross']
+    case 'hr':
     case 'staff':
       return []
   }

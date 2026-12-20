@@ -4,6 +4,7 @@ import { useConversations, useUserDirectory } from '@/api/queries'
 import type { Conversation, Profile } from '@/api/schemas'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { Badge } from '@/components/ui/badge'
+import { UserAvatar } from '@/components/UserAvatar'
 import { Button } from '@/components/ui/button'
 import { SendFileDialog } from '@/features/files/SendFileDialog'
 import { useChatStore } from '@/stores/chat'
@@ -66,10 +67,19 @@ export function ChatPage({ me }: { me: Profile }) {
           }}
         >
           {partner !== null ? (
-            <span
-              className={`size-2 shrink-0 rounded-full ${presence[partner] === true ? 'bg-emerald-500' : 'bg-muted-foreground/30'}`}
-              aria-label={presence[partner] === true ? 'Online' : 'Offline'}
-            />
+            <span className="relative shrink-0">
+              <UserAvatar
+                userId={partner}
+                name={nameOf(partner)}
+                avatarId={byId.get(partner)?.avatar_id}
+                className="size-7 text-[0.625rem]"
+              />
+              <span
+                className={`absolute right-0 bottom-0 size-2 rounded-full ring-2 ring-background ${presence[partner] === true ? 'bg-emerald-500' : 'bg-muted-foreground/60'}`}
+                role="img"
+                aria-label={presence[partner] === true ? 'Online' : 'Offline'}
+              />
+            </span>
           ) : (
             <HashIcon className="size-3.5 shrink-0 text-muted-foreground" />
           )}

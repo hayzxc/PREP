@@ -6,7 +6,8 @@ select exists (
   where t.id = sqlc.arg(task_id)::uuid
     and u.is_active
     and (
-      (u.role = 'head' and u.division_id = t.division_id)
+      u.role = 'admin'
+      or (u.role = 'head' and u.division_id = t.division_id)
       or (u.role = 'staff' and exists (
         select 1 from task_assignees ta where ta.task_id = t.id and ta.user_id = u.id
       ))
@@ -79,6 +80,11 @@ from tasks
 where division_id = $1
 order by created_at desc, id desc;
 
+-- name: ListAllTasks :many
+select id, created_by, division_id, title, description, priority, due_at, created_at
+from tasks
+order by created_at desc, id desc;
+
 -- name: ListAssignees :many
 select ta.task_id, ta.user_id, u.name, ta.status, ta.updated_at,
   (t.due_at is not null and t.due_at < now() and ta.status not in ('done', 'cancelled'))::boolean as overdue
@@ -99,10 +105,11 @@ update task_assignees
 set status = $3, updated_at = now()
 where task_id = $1 and user_id = $2;
 
--- name: ListDivisionHeads :many
+-- name: ListReviewers :many
 select id
 from users
-where division_id = $1 and role = 'head' and is_active
+where is_active
+  and ((role = 'head' and division_id = sqlc.arg(division_id)) or (role = 'admin' and id = sqlc.arg(created_by)))
 order by id;
 
 -- name: InsertComment :one

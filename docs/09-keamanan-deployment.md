@@ -7,7 +7,7 @@
 - Token sesi acak; database hanya menyimpan hash-nya.
 - HTTPS wajib.
 - WebSocket dan request yang mengubah data memeriksa `Origin` (perlindungan CSRF).
-- Audit log untuk: login gagal, perubahan akun dan peran, perubahan anggota channel, pencabutan file.
+- Audit log untuk: login gagal, perubahan akun dan peran, perubahan anggota channel, pencabutan file, perubahan data karyawan, cuti dan izin, dan penggajian. Perubahan item penggajian mencatat gaji bersih yang baru; audit log hanya bisa dibaca admin.
 
 ## Akun admin pertama
 
@@ -38,6 +38,7 @@ Docker Compose di satu server: `caddy`, `app`, `postgres`, `storage` (SeaweedFS)
 | `MAX_UPLOAD_MB` | Awal 100 |
 | `LISTEN_ADDR` | Alamat server Go, default `127.0.0.1:8080` |
 | `TRUST_PROXY` | `true` jika di belakang reverse proxy: IP klien diambil dari nilai terakhir `X-Forwarded-For`. Default `false` |
+| `OFFICE_TIMEZONE` | Zona waktu kantor untuk absensi dan cuti, nama IANA. Default `Asia/Jakarta` |
 | `ADMIN_PASSWORD` | Opsional, hanya untuk `create-admin` |
 | `TEST_DATABASE_URL` | Database untuk test; tiap package test memakai schema sendiri |
 

@@ -14,7 +14,7 @@ function list<T extends z.ZodType>(item: T) {
     .transform((items) => items ?? [])
 }
 
-export const roleSchema = z.enum(['admin', 'head', 'staff'])
+export const roleSchema = z.enum(['admin', 'hr', 'head', 'staff'])
 export type Role = z.infer<typeof roleSchema>
 
 export const errorBodySchema = z.object({
@@ -27,6 +27,7 @@ export const profileSchema = z.object({
   email: z.string(),
   role: roleSchema,
   division_id: id.nullable(),
+  avatar_id: id.nullable().optional(),
 })
 export type Profile = z.infer<typeof profileSchema>
 
@@ -40,6 +41,7 @@ export const userSchema = z.object({
   role: roleSchema,
   division_id: id.nullable(),
   is_active: z.boolean(),
+  avatar_id: id.nullable().optional(),
   email: z.string().optional(),
   created_at: timestamp.optional(),
 })
@@ -195,6 +197,43 @@ export const taskDetailSchema = taskSchema.extend({
 })
 export type TaskDetail = z.infer<typeof taskDetailSchema>
 
+export const approvalStatusSchema = z.enum(['pending', 'approved', 'rejected', 'cancelled'])
+export type ApprovalStatus = z.infer<typeof approvalStatusSchema>
+export type ApprovalDecision = Extract<ApprovalStatus, 'approved' | 'rejected'>
+export type ApprovalScope = 'mine' | 'inbox' | 'decided'
+
+export const approvalSchema = z.object({
+  id,
+  requester_id: id,
+  approver_id: id.nullable(),
+  subject_type: z.string(),
+  subject_id: id.nullable(),
+  title: z.string(),
+  description: z.string().nullable(),
+  status: approvalStatusSchema,
+  decided_by: id.nullable(),
+  decided_at: timestamp.nullable(),
+  created_at: timestamp,
+})
+export type Approval = z.infer<typeof approvalSchema>
+
+export const approvalPageSchema = z.object({ items: list(approvalSchema), next_before: id.nullable() })
+export type ApprovalPage = z.infer<typeof approvalPageSchema>
+
+export const approvalDetailSchema = approvalSchema.extend({
+  history: list(
+    z.object({
+      id: messageId,
+      actor_id: id,
+      actor_name: z.string(),
+      from_status: approvalStatusSchema.nullable(),
+      to_status: approvalStatusSchema,
+      note: z.string().nullable(),
+      created_at: timestamp,
+    }),
+  ),
+})
+
 export const mentionPayloadSchema = z.object({
   conversation_id: id,
   message_id: messageId,
@@ -215,6 +254,15 @@ export const taskUpdatedPayloadSchema = z.object({
   status: taskStatusSchema,
 })
 
+export const approvalRequestedPayloadSchema = z.object({ approval_id: id, requester_id: id })
+
+export const approvalUpdatedPayloadSchema = z.object({
+  approval_id: id,
+  requester_id: id,
+  actor_id: id,
+  status: approvalStatusSchema,
+})
+
 export const rawNotificationSchema = z.object({
   id,
   type: z.string(),
@@ -233,6 +281,8 @@ export type NotificationContent =
   | { type: 'file.received'; payload: z.infer<typeof fileReceivedPayloadSchema> }
   | { type: 'task.assigned'; payload: z.infer<typeof taskAssignedPayloadSchema> }
   | { type: 'task.updated'; payload: z.infer<typeof taskUpdatedPayloadSchema> }
+  | { type: 'approval.requested'; payload: z.infer<typeof approvalRequestedPayloadSchema> }
+  | { type: 'approval.updated'; payload: z.infer<typeof approvalUpdatedPayloadSchema> }
 
 export type AppNotification = NotificationContent & {
   id: string
@@ -261,6 +311,14 @@ function parseNotificationContent(type: string, payload: unknown): NotificationC
     }
     case 'task.updated': {
       const parsed = taskUpdatedPayloadSchema.safeParse(payload)
+      return parsed.success ? { type, payload: parsed.data } : null
+    }
+    case 'approval.requested': {
+      const parsed = approvalRequestedPayloadSchema.safeParse(payload)
+      return parsed.success ? { type, payload: parsed.data } : null
+    }
+    case 'approval.updated': {
+      const parsed = approvalUpdatedPayloadSchema.safeParse(payload)
       return parsed.success ? { type, payload: parsed.data } : null
     }
     default:
@@ -303,6 +361,8 @@ export type ServerEvent =
   | { type: 'file.received'; data: z.infer<typeof fileReceivedPayloadSchema> }
   | { type: 'task.assigned'; data: z.infer<typeof taskAssignedPayloadSchema> }
   | { type: 'task.updated'; data: z.infer<typeof taskUpdatedPayloadSchema> }
+  | { type: 'approval.requested'; data: z.infer<typeof approvalRequestedPayloadSchema> }
+  | { type: 'approval.updated'; data: z.infer<typeof approvalUpdatedPayloadSchema> }
 
 const envelopeSchema = z.object({ type: z.string(), data: z.unknown() })
 
@@ -345,6 +405,14 @@ export function parseServerEvent(raw: unknown): ServerEvent | null {
       const parsed = taskUpdatedPayloadSchema.safeParse(data)
       return parsed.success ? { type, data: parsed.data } : null
     }
+    case 'approval.requested': {
+      const parsed = approvalRequestedPayloadSchema.safeParse(data)
+      return parsed.success ? { type, data: parsed.data } : null
+    }
+    case 'approval.updated': {
+      const parsed = approvalUpdatedPayloadSchema.safeParse(data)
+      return parsed.success ? { type, data: parsed.data } : null
+    }
     default:
       return null
   }
@@ -361,3 +429,5 @@ export function parseJson(text: string): unknown {
     return null
   }
 }
+
+export * from './hrisSchemas'

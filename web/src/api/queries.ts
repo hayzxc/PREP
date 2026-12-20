@@ -3,8 +3,10 @@ import { useMemo } from 'react'
 import { ApiError } from './client'
 import {
   fetchMe,
+  getApproval,
   getFile,
   getTask,
+  listApprovals,
   listAuditLogs,
   listAllChannels,
   listConversations,
@@ -14,7 +16,7 @@ import {
   listUsers,
   type TaskScope,
 } from './endpoints'
-import type { AuditPage, NotificationPage, Profile, User } from './schemas'
+import type { ApprovalPage, ApprovalScope, AuditPage, NotificationPage, Profile, User } from './schemas'
 
 export const queryKeys = {
   me: ['me'] as const,
@@ -25,6 +27,9 @@ export const queryKeys = {
   tasks: ['tasks'] as const,
   taskList: (scope: TaskScope) => ['tasks', 'list', scope] as const,
   task: (id: string) => ['tasks', 'detail', id] as const,
+  approvals: ['approvals'] as const,
+  approvalList: (scope: ApprovalScope) => ['approvals', 'list', scope] as const,
+  approval: (id: string) => ['approvals', 'detail', id] as const,
   file: (id: string) => ['files', id] as const,
   notifications: ['notifications'] as const,
   auditLogs: ['audit-logs'] as const,
@@ -113,6 +118,19 @@ export function useTask(taskId: string | null) {
   })
 }
 
+export function useApprovalList(scope: ApprovalScope) {
+  return useInfiniteQuery<ApprovalPage, Error, InfiniteData<ApprovalPage>, ReturnType<typeof queryKeys.approvalList>, string | null>({
+    queryKey: queryKeys.approvalList(scope),
+    queryFn: ({ pageParam }) => listApprovals(scope, pageParam),
+    initialPageParam: null,
+    getNextPageParam: (lastPage) => lastPage.next_before,
+  })
+}
+
+export function useApproval(approvalId: string) {
+  return useQuery({ queryKey: queryKeys.approval(approvalId), queryFn: () => getApproval(approvalId), staleTime: 0 })
+}
+
 export function useFileInfo(fileId: string | null) {
   return useQuery({
     queryKey: queryKeys.file(fileId ?? ''),
@@ -139,3 +157,5 @@ export function useAuditLogs() {
     getNextPageParam: (lastPage) => lastPage.next_before,
   })
 }
+
+export * from './hrisQueries'

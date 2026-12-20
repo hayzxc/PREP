@@ -396,7 +396,7 @@ func TestTASK05_HistoryShowsActorTimeAndStatuses(t *testing.T) {
 
 func TestCreateTask_StaffForbidden(t *testing.T) {
 	e := setup(t)
-	for _, actor := range []contract.Actor{e.staff, e.admin} {
+	for _, actor := range []contract.Actor{e.staff} {
 		rec := e.do(t, actor, http.MethodPost, "/tasks", map[string]any{"title": "x", "assignee_ids": []uuid.UUID{e.staff2.ID}})
 		apitest.RequireError(t, rec, http.StatusForbidden, "forbidden")
 	}
@@ -460,70 +460,52 @@ func TestCreateTask_StoresOptionalFields(t *testing.T) {
 	}
 }
 
-func TestTaskEndpoints_AdminForbidden(t *testing.T) {
+func TestTASK06_AdminManagesTasksInEveryDivision(t *testing.T) {
 	e := setup(t)
-	tk := e.createTask(t, e.head, nil, e.staff)
-	requests := []struct {
-		method, path string
-		body         any
-	}{
-		{http.MethodGet, "/tasks?scope=mine", nil},
-		{http.MethodGet, "/tasks?scope=division", nil},
-		{http.MethodGet, "/tasks", nil},
-		{http.MethodPost, "/tasks", map[string]any{"title": "x", "assignee_ids": []uuid.UUID{e.staff.ID}}},
-	}
-	for _, rq := range requests {
-		t.Run(rq.method+" "+rq.path, func(t *testing.T) {
-			apitest.RequireError(t, e.do(t, e.admin, rq.method, rq.path, rq.body), http.StatusForbidden, "forbidden")
-		})
-	}
-	if n := testdb.Count(t, e.pool, "select count(*) from tasks"); n != 1 {
-		t.Fatalf("tasks = %d, want 1", n)
-	}
-	if ok, err := e.svc.CanView(t.Context(), e.admin.ID, tk.ID); ok || err != nil {
-		t.Fatalf("admin CanView = %v, %v", ok, err)
-	}
-}
+	first := e.createTask(t, e.head, nil, e.staff)
+	second := e.createTask(t, e.otherHead, nil, e.otherStaff)
 
-func TestTaskEndpoints_AdminGetsNotFoundForSpecificTask(t *testing.T) {
-	e := setup(t)
-	tk := e.createTask(t, e.head, nil, e.staff)
-	type request struct {
-		method, path string
-		body         any
-	}
-	requestsFor := func(taskID uuid.UUID) []request {
-		id := taskID.String()
-		return []request{
-			{http.MethodGet, "/tasks/" + id, nil},
-			{http.MethodPatch, "/tasks/" + id, map[string]any{"title": "y"}},
-			{http.MethodPatch, statusPath(taskID, e.staff.ID), map[string]any{"status": "cancelled"}},
-			{http.MethodPost, "/tasks/" + id + "/comments", map[string]any{"body": "halo"}},
+	for _, path := range []string{"/tasks", "/tasks?scope=all"} {
+		rec := e.do(t, e.admin, http.MethodGet, path, nil)
+		apitest.RequireStatus(t, rec, http.StatusOK)
+		list := apitest.Decode[struct {
+			Items []task.Task `json:"items"`
+		}](t, rec)
+		if len(list.Items) != 2 || list.Items[0].ID != second.ID || list.Items[1].ID != first.ID {
+			t.Fatalf("%s: tasks = %+v", path, list.Items)
 		}
 	}
-	existing := requestsFor(tk.ID)
-	missing := requestsFor(uuid.New())
-	for i := range existing {
-		t.Run(existing[i].method+" "+existing[i].path, func(t *testing.T) {
-			got := e.do(t, e.admin, existing[i].method, existing[i].path, existing[i].body)
-			apitest.RequireError(t, got, http.StatusNotFound, "not_found")
-			absent := e.do(t, e.admin, missing[i].method, missing[i].path, missing[i].body)
-			apitest.RequireError(t, absent, http.StatusNotFound, "not_found")
-			if got.Body.String() != absent.Body.String() {
-				t.Fatalf("existing task response %s differs from missing task response %s", got.Body.String(), absent.Body.String())
-			}
-		})
+	for _, scope := range []string{"mine", "division"} {
+		apitest.RequireError(t, e.do(t, e.admin, http.MethodGet, "/tasks?scope="+scope, nil), http.StatusForbidden, "forbidden")
+	}
+	for _, actor := range []contract.Actor{e.head, e.staff} {
+		apitest.RequireError(t, e.do(t, actor, http.MethodGet, "/tasks?scope=all", nil), http.StatusForbidden, "forbidden")
 	}
 
-	if got := e.statusOf(t, tk.ID, e.staff.ID); got != task.StatusAssigned {
-		t.Fatalf("status = %s after admin request", got)
+	mixed := map[string]any{"title": "x", "assignee_ids": []uuid.UUID{e.staff.ID, e.otherStaff.ID}}
+	apitest.RequireError(t, e.do(t, e.admin, http.MethodPost, "/tasks", mixed), http.StatusBadRequest, "validation_error")
+
+	own := e.createTask(t, e.admin, nil, e.otherStaff)
+	if own.CreatedBy != e.admin.ID || own.DivisionID != *e.otherStaff.DivisionID {
+		t.Fatalf("task = %+v", own)
 	}
-	if n := testdb.Count(t, e.pool, "select count(*) from task_comments"); n != 0 {
-		t.Fatalf("comments = %d after admin request", n)
+	apitest.RequireStatus(t, e.do(t, e.admin, http.MethodPatch, "/tasks/"+own.ID.String(), map[string]any{"title": "Baru"}), http.StatusOK)
+	apitest.RequireStatus(t, e.setStatus(t, e.otherStaff, own.ID, e.otherStaff.ID, "in_progress", nil), http.StatusOK)
+	apitest.RequireStatus(t, e.setStatus(t, e.otherStaff, own.ID, e.otherStaff.ID, "review", nil), http.StatusOK)
+	if n := testdb.Count(t, e.pool, "select count(*) from notifications where user_id = $1 and type = $2", e.admin.ID, task.EventUpdated); n != 2 {
+		t.Fatalf("notifications for admin = %d, want 2", n)
 	}
-	if n := testdb.Count(t, e.pool, "select count(*) from tasks where id = $1 and title = 'y'", tk.ID); n != 0 {
-		t.Fatal("admin changed task title")
-	}
+	apitest.RequireError(t, e.setStatus(t, e.admin, own.ID, e.otherStaff.ID, "in_progress", nil), http.StatusBadRequest, "validation_error")
+	apitest.RequireStatus(t, e.setStatus(t, e.admin, own.ID, e.otherStaff.ID, "done", nil), http.StatusOK)
+}
+
+func TestTaskEndpoints_HRForbidden(t *testing.T) {
+	e := setup(t)
+	tk := e.createTask(t, e.head, nil, e.staff)
+	hr := testdb.CreateUser(t, e.pool, contract.RoleHR, &e.division)
+	apitest.RequireError(t, e.do(t, hr, http.MethodGet, "/tasks", nil), http.StatusForbidden, "forbidden")
+	apitest.RequireError(t, e.do(t, hr, http.MethodPost, "/tasks", map[string]any{"title": "x", "assignee_ids": []uuid.UUID{e.staff.ID}}), http.StatusForbidden, "forbidden")
+	apitest.RequireError(t, e.do(t, hr, http.MethodGet, "/tasks/"+tk.ID.String(), nil), http.StatusNotFound, "not_found")
 }
 
 func TestGetTask_NotVisibleIsNotFound(t *testing.T) {
@@ -764,7 +746,7 @@ func TestListTasks_Scopes(t *testing.T) {
 		t.Fatalf("default scope body = %s", rec.Body.String())
 	}
 	apitest.RequireError(t, e.do(t, e.staff, http.MethodGet, "/tasks?scope=division", nil), http.StatusForbidden, "forbidden")
-	apitest.RequireError(t, e.do(t, e.head, http.MethodGet, "/tasks?scope=all", nil), http.StatusBadRequest, "validation_error")
+	apitest.RequireError(t, e.do(t, e.head, http.MethodGet, "/tasks?scope=semua", nil), http.StatusBadRequest, "validation_error")
 
 	empty := e.do(t, e.outsider, http.MethodGet, "/tasks?scope=mine", nil)
 	if !strings.Contains(empty.Body.String(), `"items":[]`) {
@@ -943,7 +925,7 @@ func TestCanView(t *testing.T) {
 		{"assignee", e.staff.ID, tk.ID, true},
 		{"unassigned staff", e.outsider.ID, tk.ID, false},
 		{"other division head", e.otherHead.ID, tk.ID, false},
-		{"admin", e.admin.ID, tk.ID, false},
+		{"admin", e.admin.ID, tk.ID, true},
 		{"inactive assignee", inactiveStaff.ID, tk2.ID, false},
 		{"unknown task", e.head.ID, uuid.New(), false},
 		{"unknown user", uuid.New(), tk.ID, false},

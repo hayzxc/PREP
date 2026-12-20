@@ -54,6 +54,7 @@ type Profile struct {
 	Email      string     `json:"email"`
 	Role       string     `json:"role"`
 	DivisionID *uuid.UUID `json:"division_id"`
+	AvatarID   *uuid.UUID `json:"avatar_id"`
 }
 
 type LoginResult struct {

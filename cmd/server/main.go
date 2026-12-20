@@ -75,9 +75,13 @@ func serve(ctx context.Context, getenv func(string) string) error {
 		return fmt.Errorf("ensure bucket: %w", err)
 	}
 
+	router, err := newRouter(cfg, pool, storage, file.NewClamAV(cfg.ClamAVAddr))
+	if err != nil {
+		return err
+	}
 	srv := &http.Server{
 		Addr:              cfg.ListenAddr,
-		Handler:           newRouter(cfg, pool, storage, file.NewClamAV(cfg.ClamAVAddr)),
+		Handler:           router,
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       2 * time.Minute,
 	}
@@ -157,7 +161,11 @@ func createAdmin(ctx context.Context, args []string, stdin io.Reader, stdout io.
 	}
 	defer pool.Close()
 
-	user, err := newServices(pool).org.CreateAdmin(ctx, *name, *email, plain)
+	svc, err := newServices(cfg, pool)
+	if err != nil {
+		return err
+	}
+	user, err := svc.org.CreateAdmin(ctx, *name, *email, plain)
 	if errors.Is(err, org.ErrAdminExists) {
 		return errors.New("create-admin: sudah ada admin aktif; kelola akun lewat aplikasi")
 	}

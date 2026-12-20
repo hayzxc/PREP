@@ -47,12 +47,12 @@ where task_id = $1
 order by user_id
 for share;
 
--- name: IsDivisionHead :one
+-- name: ManagesTasksOf :one
 select exists (
   select 1
   from users
-  where id = @user_id and role = 'head' and division_id = @division_id and is_active
-) as is_head;
+  where id = @user_id and is_active and (role = 'admin' or (role = 'head' and division_id = @division_id))
+) as manages;
 
 -- name: HasRecipientOrChannelAccess :one
 select coalesce(exists (

@@ -7,7 +7,7 @@ import type { AppNotification, Conversation } from '@/api/schemas'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { formatDateTime, statusLabels } from '@/lib/format'
+import { approvalActions, formatDateTime, statusLabels } from '@/lib/format'
 import { useChatStore } from '@/stores/chat'
 import { useNavStore } from '@/stores/nav'
 import { browserNotificationPermission, requestBrowserNotifications } from './browser'
@@ -26,6 +26,10 @@ export function notificationText(
       return 'Anda mendapat tugas baru'
     case 'task.updated':
       return `Status tugas ${nameOf(notification.payload.user_id)} menjadi ${statusLabels[notification.payload.status]}`
+    case 'approval.requested':
+      return `${nameOf(notification.payload.requester_id)} meminta persetujuan Anda`
+    case 'approval.updated':
+      return `${nameOf(notification.payload.actor_id)} ${approvalActions[notification.payload.status]}`
   }
 }
 
@@ -49,6 +53,7 @@ export function NotificationBell() {
   const { nameOf } = useUserDirectory()
   const setView = useNavStore((state) => state.setView)
   const openTask = useNavStore((state) => state.openTask)
+  const openApproval = useNavStore((state) => state.openApproval)
   const openFile = useNavStore((state) => state.openFile)
   const setActiveConversation = useChatStore((state) => state.setActiveConversation)
   const [open, setOpen] = useState(false)
@@ -81,6 +86,10 @@ export function NotificationBell() {
       case 'task.assigned':
       case 'task.updated':
         openTask(notification.payload.task_id)
+        return
+      case 'approval.requested':
+      case 'approval.updated':
+        openApproval(notification.payload.approval_id)
         return
     }
   }

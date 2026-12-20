@@ -17,10 +17,12 @@ import (
 )
 
 const (
-	KindMention      = "mention"
-	KindFileReceived = "file.received"
-	KindTaskAssigned = "task.assigned"
-	KindTaskUpdated  = "task.updated"
+	KindMention           = "mention"
+	KindFileReceived      = "file.received"
+	KindTaskAssigned      = "task.assigned"
+	KindTaskUpdated       = "task.updated"
+	KindApprovalRequested = "approval.requested"
+	KindApprovalUpdated   = "approval.updated"
 
 	PageSize       = 50
 	MaxReadIDs     = 200
@@ -39,7 +41,7 @@ func NewService(pool *pgxpool.Pool) *Service {
 
 func knownKind(kind string) bool {
 	switch kind {
-	case KindMention, KindFileReceived, KindTaskAssigned, KindTaskUpdated:
+	case KindMention, KindFileReceived, KindTaskAssigned, KindTaskUpdated, KindApprovalRequested, KindApprovalUpdated:
 		return true
 	default:
 		return false

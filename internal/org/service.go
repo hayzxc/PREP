@@ -67,6 +67,7 @@ type User struct {
 	Role       string     `json:"role"`
 	DivisionID *uuid.UUID `json:"division_id"`
 	IsActive   bool       `json:"is_active"`
+	AvatarID   *uuid.UUID `json:"avatar_id"`
 	Email      string     `json:"email,omitempty"`
 	CreatedAt  *time.Time `json:"created_at,omitempty"`
 }
@@ -79,6 +80,7 @@ type userRecord struct {
 	DivisionID *uuid.UUID
 	IsActive   bool
 	CreatedAt  time.Time
+	AvatarID   *uuid.UUID
 }
 
 func (u userRecord) adminView() User {
@@ -89,13 +91,14 @@ func (u userRecord) adminView() User {
 		Role:       u.Role,
 		DivisionID: u.DivisionID,
 		IsActive:   u.IsActive,
+		AvatarID:   u.AvatarID,
 		Email:      u.Email,
 		CreatedAt:  &created,
 	}
 }
 
 func (u userRecord) directoryView() User {
-	return User{ID: u.ID, Name: u.Name, Role: u.Role, DivisionID: u.DivisionID, IsActive: u.IsActive}
+	return User{ID: u.ID, Name: u.Name, Role: u.Role, DivisionID: u.DivisionID, IsActive: u.IsActive, AvatarID: u.AvatarID}
 }
 
 func requireAdmin(actor contract.Actor) error {
@@ -496,9 +499,9 @@ func checkPlacement(ctx context.Context, q *store.Queries, role string, division
 			return platform.Validation("Admin tidak boleh punya divisi.")
 		}
 		return nil
-	case contract.RoleHead, contract.RoleStaff:
+	case contract.RoleHR, contract.RoleHead, contract.RoleStaff:
 		if divisionID == nil {
-			return platform.Validation("Kepala divisi dan staff wajib punya divisi.")
+			return platform.Validation("HR, kepala divisi, dan staff wajib punya divisi.")
 		}
 		exists, err := q.DivisionExists(ctx, *divisionID)
 		if err != nil {
@@ -515,10 +518,10 @@ func checkPlacement(ctx context.Context, q *store.Queries, role string, division
 
 func checkRole(role string) error {
 	switch role {
-	case contract.RoleAdmin, contract.RoleHead, contract.RoleStaff:
+	case contract.RoleAdmin, contract.RoleHR, contract.RoleHead, contract.RoleStaff:
 		return nil
 	default:
-		return platform.Validation("Peran harus admin, head, atau staff.")
+		return platform.Validation("Peran harus admin, hr, head, atau staff.")
 	}
 }
 

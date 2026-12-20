@@ -40,6 +40,9 @@ flowchart TD
 /internal/chat           percakapan, pesan, hub WebSocket
 /internal/file           upload, izin, storage
 /internal/task           tugas, komentar, riwayat
+/internal/approval       persetujuan untuk semua modul
+/internal/hris           karyawan, absensi, cuti, penggajian
+/internal/avatar         foto profil
 /internal/notify         notifikasi
 /internal/audit          audit log
 /internal/contract       interface antar modul

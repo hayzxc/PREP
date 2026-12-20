@@ -9,6 +9,7 @@ import (
 
 const (
 	RoleAdmin = "admin"
+	RoleHR    = "hr"
 	RoleHead  = "head"
 	RoleStaff = "staff"
 )

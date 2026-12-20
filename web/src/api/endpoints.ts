@@ -1,6 +1,9 @@
 import { apiJson, apiVoid } from './client'
 import { API_BASE } from './config'
 import {
+  approvalDetailSchema,
+  approvalPageSchema,
+  approvalSchema,
   auditPageSchema,
   conversationListSchema,
   conversationSchema,
@@ -20,6 +23,8 @@ import {
   uploadResultSchema,
   userListSchema,
   userSchema,
+  type ApprovalDecision,
+  type ApprovalScope,
   type Role,
   type TaskPriority,
   type TaskStatus,
@@ -227,7 +232,7 @@ export function revokeFile(fileId: string) {
   return apiVoid({ method: 'DELETE', path: `/files/${fileId}` })
 }
 
-export type TaskScope = 'mine' | 'division'
+export type TaskScope = 'mine' | 'division' | 'all'
 
 export async function listTasks(scope: TaskScope) {
   const res = await apiJson(taskListSchema, { method: 'GET', path: '/tasks', query: { scope } })
@@ -273,6 +278,32 @@ export function addTaskComment(taskId: string, body: string) {
   return apiJson(taskCommentSchema, { method: 'POST', path: `/tasks/${taskId}/comments`, json: { body } })
 }
 
+export function listApprovals(scope: ApprovalScope, before: string | null) {
+  return apiJson(approvalPageSchema, { method: 'GET', path: '/approvals', query: { scope, before: before ?? undefined } })
+}
+
+export function getApproval(approvalId: string) {
+  return apiJson(approvalDetailSchema, { method: 'GET', path: `/approvals/${approvalId}` })
+}
+
+export interface CreateApprovalInput {
+  title: string
+  description?: string
+  approver_id?: string
+}
+
+export function createApproval(input: CreateApprovalInput) {
+  return apiJson(approvalSchema, { method: 'POST', path: '/approvals', json: input })
+}
+
+export function decideApproval(approvalId: string, status: ApprovalDecision, note?: string) {
+  return apiJson(approvalDetailSchema, { method: 'POST', path: `/approvals/${approvalId}/decision`, json: { status, note } })
+}
+
+export function cancelApproval(approvalId: string) {
+  return apiJson(approvalDetailSchema, { method: 'POST', path: `/approvals/${approvalId}/cancel` })
+}
+
 export async function listNotifications(before: string | null) {
   const raw = await apiJson(notificationPageSchema, {
     method: 'GET',
@@ -285,3 +316,5 @@ export async function listNotifications(before: string | null) {
 export function markNotificationsRead(ids: string[]) {
   return apiVoid({ method: 'POST', path: '/notifications/read', json: { ids } })
 }
+
+export * from './hrisEndpoints'

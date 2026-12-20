@@ -22,9 +22,9 @@ function statusSummary(task: Task): string {
 }
 
 export function TasksPage({ me }: { me: Profile }) {
-  const isHead = me.role === 'head'
-  const scope = isHead ? 'division' : 'mine'
-  const tasks = useTaskList(scope, me.role !== 'admin')
+  const isAdmin = me.role === 'admin'
+  const manages = isAdmin || me.role === 'head'
+  const tasks = useTaskList(isAdmin ? 'all' : manages ? 'division' : 'mine', true)
   const { users, nameOf } = useUserDirectory()
   const selectedId = useNavStore((state) => state.taskId)
   const openTask = useNavStore((state) => state.openTask)
@@ -32,11 +32,11 @@ export function TasksPage({ me }: { me: Profile }) {
   const [filter, setFilter] = useState<Filter>('active')
   const now = new Date()
 
-  const staff = users.filter((user) => user.role === 'staff' && user.is_active && user.division_id === me.division_id)
+  const staff = users.filter((user) => user.role === 'staff' && user.is_active && (isAdmin || user.division_id === me.division_id))
 
   const ownStatus = (task: Task) => task.assignees.find((assignee) => assignee.user_id === me.id)
   const relevant = (task: Task) =>
-    isHead ? task.assignees.some((assignee) => !isFinal(assignee.status)) : !isFinal(ownStatus(task)?.status ?? 'done')
+    manages ? task.assignees.some((assignee) => !isFinal(assignee.status)) : !isFinal(ownStatus(task)?.status ?? 'done')
   const items = (tasks.data ?? [])
     .filter((task) => filter === 'all' || relevant(task))
     .sort((a, b) => (a.due_at ?? '9999').localeCompare(b.due_at ?? '9999'))
@@ -45,8 +45,8 @@ export function TasksPage({ me }: { me: Profile }) {
     <div className="flex h-full min-h-0">
       <aside className="flex w-96 shrink-0 flex-col border-r">
         <div className="flex items-center gap-2 border-b p-3">
-          <h1 className="flex-1 font-semibold">{isHead ? 'Tugas divisi' : 'Tugas saya'}</h1>
-          {isHead ? (
+          <h1 className="flex-1 font-semibold">{isAdmin ? 'Semua tugas' : manages ? 'Tugas divisi' : 'Tugas saya'}</h1>
+          {manages ? (
             <Button
               size="sm"
               onClick={() => {
@@ -83,7 +83,7 @@ export function TasksPage({ me }: { me: Profile }) {
           <ul className="divide-y">
             {items.map((task) => {
               const own = ownStatus(task)
-              const overdue = isHead
+              const overdue = manages
                 ? task.assignees.some((assignee) => assigneeOverdue(task, assignee, now))
                 : own !== undefined && assigneeOverdue(task, own, now)
               return (
@@ -102,7 +102,7 @@ export function TasksPage({ me }: { me: Profile }) {
                     <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                       <span>{priorityLabels[task.priority]}</span>
                       <span>{task.due_at === null ? 'Tanpa tenggat' : formatDateTime(task.due_at)}</span>
-                      {isHead ? <span>{statusSummary(task)}</span> : own ? <StatusBadge status={own.status} /> : null}
+                      {manages ? <span>{statusSummary(task)}</span> : own ? <StatusBadge status={own.status} /> : null}
                     </div>
                   </button>
                 </li>
@@ -121,6 +121,7 @@ export function TasksPage({ me }: { me: Profile }) {
       {creating ? (
         <CreateTaskDialog
           staff={staff}
+          anyDivision={isAdmin}
           onClose={() => {
             setCreating(false)
           }}

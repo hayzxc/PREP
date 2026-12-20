@@ -271,6 +271,7 @@ export function ConversationView({ conversation, me, byId, nameOf }: Conversatio
                   continued={entry.messages[index - 1]?.sender_id === message.sender_id}
                   replied={message.reply_to === null ? null : (messageById.get(message.reply_to) ?? null)}
                   selfId={me.id}
+                  avatarId={byId.get(message.sender_id)?.avatar_id}
                   nameOf={nameOf}
                   onReply={reply}
                 />

@@ -4,16 +4,19 @@ import type { View } from '@/features/shell/nav'
 interface NavState {
   view: View
   taskId: string | null
+  approvalId: string | null
   fileId: string | null
   setView: (view: View) => void
   openTask: (taskId: string | null) => void
+  openApproval: (approvalId: string) => void
   openFile: (fileId: string | null) => void
   reset: () => void
 }
 
 export const useNavStore = create<NavState>()((set) => ({
-  view: 'chat',
+  view: 'home',
   taskId: null,
+  approvalId: null,
   fileId: null,
   setView: (view) => {
     set({ view })
@@ -21,10 +24,13 @@ export const useNavStore = create<NavState>()((set) => ({
   openTask: (taskId) => {
     set(taskId === null ? { taskId } : { taskId, view: 'tasks' })
   },
+  openApproval: (approvalId) => {
+    set({ approvalId, view: 'approvals' })
+  },
   openFile: (fileId) => {
     set({ fileId })
   },
   reset: () => {
-    set({ view: 'chat', taskId: null, fileId: null })
+    set({ view: 'home', taskId: null, approvalId: null, fileId: null })
   },
 }))

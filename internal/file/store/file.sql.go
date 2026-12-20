@@ -205,26 +205,6 @@ func (q *Queries) InsertTaskFile(ctx context.Context, arg InsertTaskFileParams) 
 	return err
 }
 
-const isDivisionHead = `-- name: IsDivisionHead :one
-select exists (
-  select 1
-  from users
-  where id = $1 and role = 'head' and division_id = $2 and is_active
-) as is_head
-`
-
-type IsDivisionHeadParams struct {
-	UserID     uuid.UUID
-	DivisionID *uuid.UUID
-}
-
-func (q *Queries) IsDivisionHead(ctx context.Context, arg IsDivisionHeadParams) (bool, error) {
-	row := q.db.QueryRow(ctx, isDivisionHead, arg.UserID, arg.DivisionID)
-	var is_head bool
-	err := row.Scan(&is_head)
-	return is_head, err
-}
-
 const listActiveUserIDs = `-- name: ListActiveUserIDs :many
 select id
 from users
@@ -414,6 +394,26 @@ func (q *Queries) LockTaskDivision(ctx context.Context, id uuid.UUID) (uuid.UUID
 	var division_id uuid.UUID
 	err := row.Scan(&division_id)
 	return division_id, err
+}
+
+const managesTasksOf = `-- name: ManagesTasksOf :one
+select exists (
+  select 1
+  from users
+  where id = $1 and is_active and (role = 'admin' or (role = 'head' and division_id = $2))
+) as manages
+`
+
+type ManagesTasksOfParams struct {
+	UserID     uuid.UUID
+	DivisionID *uuid.UUID
+}
+
+func (q *Queries) ManagesTasksOf(ctx context.Context, arg ManagesTasksOfParams) (bool, error) {
+	row := q.db.QueryRow(ctx, managesTasksOf, arg.UserID, arg.DivisionID)
+	var manages bool
+	err := row.Scan(&manages)
+	return manages, err
 }
 
 const revokeFile = `-- name: RevokeFile :execrows

@@ -46,7 +46,11 @@ func newApp(t *testing.T) app {
 	if err := storage.EnsureBucket(t.Context()); err != nil {
 		t.Fatalf("ensure bucket: %v", err)
 	}
-	return app{db: db, router: newRouter(cfg, db.Pool, storage, file.NewClamAV(cfg.ClamAVAddr)), env: env}
+	router, err := newRouter(cfg, db.Pool, storage, file.NewClamAV(cfg.ClamAVAddr))
+	if err != nil {
+		t.Fatalf("new router: %v", err)
+	}
+	return app{db: db, router: router, env: env}
 }
 
 func (a app) run(t *testing.T, stdin string, extraEnv map[string]string, args ...string) (string, error) {

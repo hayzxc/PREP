@@ -1,7 +1,19 @@
-import type { Role, TaskPriority, TaskStatus } from '@/api/schemas'
+import type {
+  ApprovalStatus,
+  AttendanceStatus,
+  EmploymentStatus,
+  LeaveType,
+  PayrollStatus,
+  Role,
+  TaskPriority,
+  TaskStatus,
+} from '@/api/schemas'
 
 const dateTime = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
 const timeOnly = new Intl.DateTimeFormat('id-ID', { timeStyle: 'short' })
+const dateOnly = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeZone: 'UTC' })
+const monthYear = new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+const currencyIdr = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 })
 
 export function formatDateTime(value: string): string {
   return dateTime.format(new Date(value))
@@ -9,6 +21,22 @@ export function formatDateTime(value: string): string {
 
 export function formatTime(value: string): string {
   return timeOnly.format(new Date(value))
+}
+
+export function formatDate(value: string): string {
+  return dateOnly.format(new Date(value))
+}
+
+export function formatDateRange(start: string, end: string): string {
+  return start === end ? formatDate(start) : `${formatDate(start)} - ${formatDate(end)}`
+}
+
+export function formatMonth(yearMonth: string): string {
+  return monthYear.format(new Date(`${yearMonth}-01`))
+}
+
+export function formatCurrency(amount: number): string {
+  return currencyIdr.format(amount)
 }
 
 export function formatBytes(bytes: number): string {
@@ -27,8 +55,34 @@ export function formatBytes(bytes: number): string {
 
 export const roleLabels: Record<Role, string> = {
   admin: 'Admin',
+  hr: 'HR',
   head: 'Kepala divisi',
   staff: 'Staff',
+}
+
+export const employmentStatusLabels: Record<EmploymentStatus, string> = {
+  active: 'Aktif',
+  probation: 'Percobaan',
+  resigned: 'Mengundurkan diri',
+  terminated: 'Diberhentikan',
+}
+
+export const attendanceStatusLabels: Record<AttendanceStatus, string> = {
+  present: 'Hadir',
+  late: 'Terlambat',
+  absent: 'Tidak hadir',
+  leave: 'Cuti',
+}
+
+export const leaveTypeLabels: Record<LeaveType, string> = {
+  annual: 'Cuti',
+  sick: 'Izin sakit',
+  other: 'Izin keperluan lain',
+}
+
+export const payrollStatusLabels: Record<PayrollStatus, string> = {
+  draft: 'Draf',
+  finalized: 'Final',
 }
 
 export const statusLabels: Record<TaskStatus, string> = {
@@ -37,6 +91,20 @@ export const statusLabels: Record<TaskStatus, string> = {
   review: 'Ditinjau',
   done: 'Selesai',
   cancelled: 'Dibatalkan',
+}
+
+export const approvalStatusLabels: Record<ApprovalStatus, string> = {
+  pending: 'Menunggu',
+  approved: 'Disetujui',
+  rejected: 'Ditolak',
+  cancelled: 'Dibatalkan',
+}
+
+export const approvalActions: Record<ApprovalStatus, string> = {
+  pending: 'membuat pengajuan',
+  approved: 'menyetujui pengajuan Anda',
+  rejected: 'menolak pengajuan Anda',
+  cancelled: 'membatalkan pengajuan',
 }
 
 export const priorityLabels: Record<TaskPriority, string> = {

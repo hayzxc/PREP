@@ -15,7 +15,7 @@ func TestLoadConfig_Defaults(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadConfig: %v", err)
 	}
-	if cfg.MaxUploadMB != 100 || cfg.ListenAddr != "127.0.0.1:8080" || cfg.TrustProxy {
+	if cfg.MaxUploadMB != 100 || cfg.ListenAddr != "127.0.0.1:8080" || cfg.TrustProxy || cfg.Office.String() != "Asia/Jakarta" {
 		t.Fatalf("unexpected defaults: %+v", cfg)
 	}
 	if err := cfg.ValidateServe(); err == nil {
@@ -93,5 +93,15 @@ func TestLoadConfig_Rejected(t *testing.T) {
 				t.Fatal("LoadConfig succeeded")
 			}
 		})
+	}
+}
+
+func TestLoadConfig_OfficeTimezone(t *testing.T) {
+	cfg, err := platform.LoadConfig(env(map[string]string{"DATABASE_URL": "postgres://db", "OFFICE_TIMEZONE": "Asia/Makassar"}))
+	if err != nil || cfg.Office.String() != "Asia/Makassar" {
+		t.Fatalf("office = %v, err = %v", cfg.Office, err)
+	}
+	if _, err := platform.LoadConfig(env(map[string]string{"DATABASE_URL": "postgres://db", "OFFICE_TIMEZONE": "Asia/Entah"})); err == nil {
+		t.Fatal("unknown time zone accepted")
 	}
 }

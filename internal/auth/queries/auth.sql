@@ -22,6 +22,6 @@ set revoked_at = now()
 where token_hash = $1 and revoked_at is null;
 
 -- name: GetProfile :one
-select id, name, email, role, division_id
+select id, name, email, role, division_id, avatar_id
 from users
 where id = $1;

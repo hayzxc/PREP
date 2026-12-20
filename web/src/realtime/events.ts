@@ -1,10 +1,10 @@
 import type { QueryClient } from '@tanstack/react-query'
-import { queryKeys } from '@/api/queries'
+import { hrisQueryKeys, queryKeys } from '@/api/queries'
 import type { Conversation, ServerEvent, User } from '@/api/schemas'
 import { bodyToPlainText, mentionsUser } from '@/features/chat/mention'
 import { applyIncomingToList, updateConversationCache } from '@/features/chat/sync'
 import { showBrowserNotification } from '@/features/notifications/browser'
-import { statusLabels } from '@/lib/format'
+import { approvalActions, statusLabels } from '@/lib/format'
 import { useChatStore } from '@/stores/chat'
 
 export const TYPING_TTL_MS = 6000
@@ -86,5 +86,27 @@ export function handleServerEvent(event: ServerEvent, client: QueryClient, selfI
         `task-${event.data.task_id}-${event.data.user_id}`,
       )
       return
+    case 'approval.requested':
+      invalidate(client, queryKeys.approvals)
+      invalidate(client, hrisQueryKeys.allLeaves)
+      invalidate(client, queryKeys.notifications)
+      showBrowserNotification(
+        'Pengajuan baru',
+        `${userName(client, event.data.requester_id)} meminta persetujuan Anda.`,
+        `approval-${event.data.approval_id}`,
+      )
+      return
+    case 'approval.updated': {
+      invalidate(client, queryKeys.approvals)
+      invalidate(client, hrisQueryKeys.allLeaves)
+      invalidate(client, hrisQueryKeys.summary)
+      const { actor_id: actorId, approval_id: approvalId, requester_id: requesterId, status } = event.data
+      if (actorId === selfId || (requesterId !== selfId && status !== 'cancelled')) {
+        return
+      }
+      invalidate(client, queryKeys.notifications)
+      showBrowserNotification('Pengajuan diperbarui', `${userName(client, actorId)} ${approvalActions[status]}.`, `approval-${approvalId}`)
+      return
+    }
   }
 }

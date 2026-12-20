@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { ApiError } from '@/api/client'
 import { fetchMe } from '@/api/endpoints'
-import { queryKeys } from '@/api/queries'
+import { hrisQueryKeys, queryKeys } from '@/api/queries'
 import { catchUpLoaded } from '@/features/chat/sync'
 import { useChatStore } from '@/stores/chat'
 import { RealtimeConnection, websocketUrl } from './connection'
@@ -47,6 +47,9 @@ export function useRealtime(selfId: string): void {
         if (reconnected) {
           void client.invalidateQueries({ queryKey: queryKeys.conversations })
           void client.invalidateQueries({ queryKey: queryKeys.tasks })
+          void client.invalidateQueries({ queryKey: queryKeys.approvals })
+          void client.invalidateQueries({ queryKey: hrisQueryKeys.allLeaves })
+          void client.invalidateQueries({ queryKey: hrisQueryKeys.summary })
           void client.invalidateQueries({ queryKey: queryKeys.notifications })
         }
       },
