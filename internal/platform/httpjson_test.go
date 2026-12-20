@@ -33,6 +33,7 @@ func TestDecodeJSON_ValidationError(t *testing.T) {
 		"wrong type":    `{"count":"x"}`,
 		"syntax":        `{"name":`,
 		"empty":         ``,
+		"nul character": `{"name":"a\u0000b"}`,
 		"trailing data": `{"name":"a"} {"name":"b"}`,
 		"too large":     `{"name":"` + strings.Repeat("a", 1<<20) + `"}`,
 	}
@@ -86,4 +87,9 @@ func TestWriteError_Format(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestDecodeJSON_AcceptsEscapedBackslashBeforeZeros(t *testing.T) {
+	rec := apitest.Do(t, decodeHandler(), http.MethodPost, "/", map[string]any{"name": `a\u0000b`})
+	apitest.RequireStatus(t, rec, http.StatusOK)
 }
