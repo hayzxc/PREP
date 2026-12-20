@@ -82,6 +82,7 @@ Endpoint daftar mengembalikan `{ "items": [ ... ] }`. Endpoint dengan `before` m
 | `GET /hris/attendance/today` | | Absensi sendiri hari ini |
 | `POST /hris/attendance/clock-in`, `clock-out` | `note?` | Absen masuk atau pulang |
 | `GET /hris/leaves` | `scope=mine` atau `all` | Cuti dan izin |
+| `GET /hris/leaves/balance` | | Jatah cuti sendiri tahun ini: `year`, `total_days`, `used_days`, `remaining_days`. 403 untuk admin |
 | `POST /hris/leaves` | `leave_type`, `start_date`, `end_date`, `reason`, `approver_id` (wajib untuk staff dan HR, dilarang untuk kepala) | Ajukan cuti atau izin. Putuskan atau batalkan lewat `/approvals/{approval_id}` |
 | `GET /hris/payrolls`, `GET /hris/payrolls/{id}` | | Periode penggajian |
 | `POST /hris/payrolls` | `period_month` | Buat draf periode |

@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it } from 'vitest'
 import { setTransportForTest, type ApiRequest } from '@/api/client'
@@ -26,7 +26,10 @@ const leave: LeaveRequest = {
   review_note: null,
   created_at: '2026-12-21T03:00:00Z',
 }
-const today = { 'GET /hris/attendance/today': { date: '2026-12-21', record: null } }
+const today = {
+  'GET /hris/leaves/balance': { year: 2026, total_days: 12, used_days: 5, remaining_days: 7 },
+  'GET /hris/attendance/today': { date: '2026-12-21', record: null },
+}
 const posts = (requests: ApiRequest[]) =>
   requests.filter((req) => req.method === 'POST').map((req) => ({ path: req.path, json: req.json }))
 
@@ -44,6 +47,7 @@ describe('halaman Cuti & Izin', () => {
     const requests = renderWithApi(<LeavePage me={makeProfile('staff')} />, { ...today, 'POST /hris/leaves': leave })
     await userEvent.click(screen.getByRole('button', { name: 'Ajukan cuti' }))
     expect(screen.queryByLabelText('Jenis izin')).toBeNull()
+    expect(await within(screen.getByRole('dialog')).findByText('Sisa cuti 2026: 7 dari 12 hari')).toBeTruthy()
     fillDates('2027-01-30', '2027-02-01')
     await userEvent.type(screen.getByLabelText('Alasan'), 'Pulang kampung')
     const submit = screen.getByRole('button', { name: 'Ajukan' })

@@ -28,6 +28,7 @@ const (
 
 	maxReasonLength = 2000
 	maxLeaveDays    = 365
+	annualLeaveDays = 12
 )
 
 var leaveTitles = map[string]string{
@@ -109,7 +110,7 @@ type CreateLeaveInput struct {
 	ApproverID *uuid.UUID `json:"approver_id"`
 }
 
-func parseLeave(actor contract.Actor, in CreateLeaveInput) (store.LeaveRequestRow, error) {
+func parseLeave(in CreateLeaveInput, today time.Time) (store.LeaveRequestRow, error) {
 	if _, ok := leaveTitles[in.LeaveType]; !ok {
 		return store.LeaveRequestRow{}, platform.Validation("Jenis pengajuan harus annual, sick, atau other.")
 	}
@@ -127,6 +128,9 @@ func parseLeave(actor contract.Actor, in CreateLeaveInput) (store.LeaveRequestRo
 	if end.After(start.AddDate(0, 0, maxLeaveDays-1)) {
 		return store.LeaveRequestRow{}, platform.Validation(fmt.Sprintf("Durasi maksimal %d hari.", maxLeaveDays))
 	}
+	if start.Before(today.AddDate(-1, 0, 0)) || end.After(today.AddDate(1, 0, 0)) {
+		return store.LeaveRequestRow{}, platform.Validation("Tanggal paling jauh 1 tahun ke belakang atau 1 tahun ke depan.")
+	}
 	reason := strings.TrimSpace(in.Reason)
 	if reason == "" {
 		return store.LeaveRequestRow{}, platform.Validation("Alasan wajib diisi.")
@@ -135,14 +139,12 @@ func parseLeave(actor contract.Actor, in CreateLeaveInput) (store.LeaveRequestRo
 		return store.LeaveRequestRow{}, platform.Validation(fmt.Sprintf("Alasan maksimal %d karakter.", maxReasonLength))
 	}
 	return store.LeaveRequestRow{
-		ID:         uuid.New(),
-		UserID:     actor.ID,
-		DivisionID: actor.DivisionID,
-		LeaveType:  in.LeaveType,
-		StartDate:  start,
-		EndDate:    end,
-		DaysCount:  int(end.Sub(start)/(24*time.Hour)) + 1,
-		Reason:     reason,
+		ID:        uuid.New(),
+		LeaveType: in.LeaveType,
+		StartDate: start,
+		EndDate:   end,
+		DaysCount: int(end.Sub(start)/(24*time.Hour)) + 1,
+		Reason:    reason,
 	}, nil
 }
 
@@ -150,7 +152,7 @@ func (s *Service) CreateLeave(ctx context.Context, actor contract.Actor, in Crea
 	if actor.Role == contract.RoleAdmin {
 		return LeaveRequest{}, platform.ErrForbidden
 	}
-	leave, err := parseLeave(actor, in)
+	leave, err := parseLeave(in, s.today())
 	if err != nil {
 		return LeaveRequest{}, err
 	}
@@ -158,9 +160,18 @@ func (s *Service) CreateLeave(ctx context.Context, actor contract.Actor, in Crea
 	var approvalID uuid.UUID
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
-		if err := q.LockUser(ctx, actor.ID); err != nil {
+		requester, err := q.LockRequester(ctx, actor.ID)
+		if err != nil {
 			return err
 		}
+		if !requester.IsActive {
+			return platform.ErrUnauthenticated
+		}
+		if requester.Role == contract.RoleAdmin {
+			return platform.ErrForbidden
+		}
+		actor.Role, actor.DivisionID = requester.Role, requester.DivisionID
+		leave.UserID, leave.DivisionID = actor.ID, actor.DivisionID
 		overlaps, err := q.HasOverlappingLeave(ctx, actor.ID, leave.StartDate, leave.EndDate)
 		if err != nil {
 			return err
@@ -168,16 +179,20 @@ func (s *Service) CreateLeave(ctx context.Context, actor contract.Actor, in Crea
 		if overlaps {
 			return platform.Validation("Anda sudah punya cuti atau izin di tanggal itu.")
 		}
+		if err := checkAnnualQuota(ctx, q, leave); err != nil {
+			return err
+		}
 		if err := q.InsertLeaveRequest(ctx, leave); err != nil {
 			return err
 		}
 		approvalID, err = s.approvals.RequestTx(ctx, tx, contract.ApprovalRequest{
-			Requester:   actor,
-			ApproverID:  in.ApproverID,
-			SubjectType: SubjectLeave,
-			SubjectID:   leave.ID,
-			Title:       leaveTitle(leave),
-			Description: &leave.Reason,
+			Requester:          actor,
+			ApproverID:         in.ApproverID,
+			ApproverDivisionID: actor.DivisionID,
+			SubjectType:        SubjectLeave,
+			SubjectID:          leave.ID,
+			Title:              leaveTitle(leave),
+			Description:        &leave.Reason,
 		})
 		if err != nil {
 			return err
@@ -201,6 +216,54 @@ func (s *Service) CreateLeave(ctx context.Context, actor contract.Actor, in Crea
 		slog.ErrorContext(ctx, "announce leave approval", "approval_id", approvalID, "error", err)
 	}
 	return toLeaveRequest(created), nil
+}
+
+func checkAnnualQuota(ctx context.Context, q *store.Store, leave store.LeaveRequestRow) error {
+	if leave.LeaveType != LeaveAnnual {
+		return nil
+	}
+	for year := leave.StartDate.Year(); year <= leave.EndDate.Year(); year++ {
+		used, err := q.CountAnnualLeaveDays(ctx, leave.UserID, year)
+		if err != nil {
+			return err
+		}
+		requested := daysInYear(leave.StartDate, leave.EndDate, year)
+		if used+requested > annualLeaveDays {
+			return platform.Validation(fmt.Sprintf("Jatah cuti %d tidak cukup: diajukan %d hari, sisa %d hari.", year, requested, max(annualLeaveDays-used, 0)))
+		}
+	}
+	return nil
+}
+
+func daysInYear(start, end time.Time, year int) int {
+	first := time.Date(year, time.January, 1, 0, 0, 0, 0, time.UTC)
+	last := time.Date(year, time.December, 31, 0, 0, 0, 0, time.UTC)
+	if start.Before(first) {
+		start = first
+	}
+	if end.After(last) {
+		end = last
+	}
+	return int(end.Sub(start)/(24*time.Hour)) + 1
+}
+
+type LeaveBalance struct {
+	Year          int `json:"year"`
+	TotalDays     int `json:"total_days"`
+	UsedDays      int `json:"used_days"`
+	RemainingDays int `json:"remaining_days"`
+}
+
+func (s *Service) GetLeaveBalance(ctx context.Context, actor contract.Actor) (LeaveBalance, error) {
+	if actor.Role == contract.RoleAdmin {
+		return LeaveBalance{}, platform.ErrForbidden
+	}
+	year := s.today().Year()
+	used, err := s.q.CountAnnualLeaveDays(ctx, actor.ID, year)
+	if err != nil {
+		return LeaveBalance{}, fmt.Errorf("leave balance: %w", err)
+	}
+	return LeaveBalance{Year: year, TotalDays: annualLeaveDays, UsedDays: used, RemainingDays: max(annualLeaveDays-used, 0)}, nil
 }
 
 func (s *Service) closeLeave(ctx context.Context, tx pgx.Tx, result contract.ApprovalResult) error {

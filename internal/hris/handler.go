@@ -31,6 +31,7 @@ func (h *Handler) Routes(r chi.Router) {
 	r.Get("/hris/summary", h.getSummary)
 
 	r.Get("/hris/leaves", h.listLeaves)
+	r.Get("/hris/leaves/balance", h.getLeaveBalance)
 	r.Post("/hris/leaves", h.createLeave)
 
 	r.Get("/hris/payrolls", h.listPayrolls)
@@ -213,6 +214,20 @@ func (h *Handler) listLeaves(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	platform.WriteJSON(w, r, http.StatusOK, itemsResponse[LeaveRequest]{Items: items})
+}
+
+func (h *Handler) getLeaveBalance(w http.ResponseWriter, r *http.Request) {
+	actor, ok := platform.ActorFrom(r.Context())
+	if !ok {
+		platform.WriteError(w, r, platform.ErrUnauthenticated)
+		return
+	}
+	balance, err := h.svc.GetLeaveBalance(r.Context(), actor)
+	if err != nil {
+		platform.WriteError(w, r, err)
+		return
+	}
+	platform.WriteJSON(w, r, http.StatusOK, balance)
 }
 
 func (h *Handler) createLeave(w http.ResponseWriter, r *http.Request) {

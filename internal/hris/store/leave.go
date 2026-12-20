@@ -48,12 +48,24 @@ func scanLeaveRequest(row pgx.Row) (LeaveRequestRow, error) {
 	return lr, err
 }
 
-func (s *Store) LockUser(ctx context.Context, userID uuid.UUID) error {
-	_, err := s.db.Exec(ctx, `select 1 from users where id = $1 for no key update`, userID)
+type RequesterRow struct {
+	Role       string
+	DivisionID *uuid.UUID
+	IsActive   bool
+}
+
+func (s *Store) LockRequester(ctx context.Context, userID uuid.UUID) (RequesterRow, error) {
+	var r RequesterRow
+	err := s.db.QueryRow(ctx, `
+select role, division_id, is_active
+from users
+where id = $1
+for no key update
+`, userID).Scan(&r.Role, &r.DivisionID, &r.IsActive)
 	if err != nil {
-		return fmt.Errorf("lock user: %w", err)
+		return RequesterRow{}, fmt.Errorf("lock requester: %w", err)
 	}
-	return nil
+	return r, nil
 }
 
 func (s *Store) HasOverlappingLeave(ctx context.Context, userID uuid.UUID, start, end time.Time) (bool, error) {
@@ -172,4 +184,18 @@ where u.is_active and coalesce(ep.employment_status, 'active') in ('active', 'pr
 		return 0, fmt.Errorf("count active employees: %w", err)
 	}
 	return n, nil
+}
+
+func (s *Store) CountAnnualLeaveDays(ctx context.Context, userID uuid.UUID, year int) (int, error) {
+	var days int
+	err := s.db.QueryRow(ctx, `
+select coalesce(sum(least(end_date, make_date($2, 12, 31)) - greatest(start_date, make_date($2, 1, 1)) + 1), 0)
+from leave_requests
+where user_id = $1 and leave_type = 'annual' and status in ('pending', 'approved')
+  and start_date <= make_date($2, 12, 31) and end_date >= make_date($2, 1, 1)
+`, userID, year).Scan(&days)
+	if err != nil {
+		return 0, fmt.Errorf("count annual leave days: %w", err)
+	}
+	return days, nil
 }

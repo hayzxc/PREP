@@ -39,7 +39,7 @@ where h.approval_id = $1
 order by h.id;
 
 -- name: LockApproverCandidate :one
-select role, is_active
+select role, is_active, division_id
 from users
 where id = $1
 for share;

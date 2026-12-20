@@ -1,4 +1,4 @@
-import { useApprovalList, useConversations, useHrisSummary, useLeaves, useTaskList, useUserDirectory } from '@/api/queries'
+import { useApprovalList, useConversations, useHrisSummary, useLeaveBalance, useLeaves, useTaskList, useUserDirectory } from '@/api/queries'
 import type { Profile } from '@/api/schemas'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -54,6 +54,18 @@ function LatestLeaveTile() {
       label="Cuti/izin terakhir"
       value={valueOf(leaves, latest ? approvalStatusLabels[latest.status] : 'Belum ada')}
       hint={latest ? `${leaveTypeLabels[latest.leave_type]}, ${formatDateRange(latest.start_date, latest.end_date)}` : undefined}
+      view="leave"
+    />
+  )
+}
+
+function LeaveBalanceTile() {
+  const balance = useLeaveBalance()
+  return (
+    <Tile
+      label="Sisa cuti tahun ini"
+      value={valueOf(balance, `${String(balance.data?.remaining_days ?? 0)} hari`)}
+      hint={balance.data ? `dari ${String(balance.data.total_days)} hari` : undefined}
       view="leave"
     />
   )
@@ -167,6 +179,7 @@ export function HomePage({ me }: { me: Profile }) {
         {decides ? <InboxTile /> : null}
         <UnreadTile />
         {requestsLeave ? <LatestLeaveTile /> : null}
+        {requestsLeave ? <LeaveBalanceTile /> : null}
         {hr ? <HrTiles /> : null}
         {me.role !== 'hr' ? <TaskTile me={me} /> : null}
       </div>

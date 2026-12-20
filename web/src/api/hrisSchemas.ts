@@ -104,6 +104,14 @@ export const leaveRequestSchema = z.object({
 export type LeaveRequest = z.infer<typeof leaveRequestSchema>
 export const leaveRequestListSchema = z.object({ items: list(leaveRequestSchema) })
 
+export const leaveBalanceSchema = z.object({
+  year: z.number().int(),
+  total_days: z.number().int().nonnegative(),
+  used_days: z.number().int().nonnegative(),
+  remaining_days: z.number().int().nonnegative(),
+})
+export type LeaveBalance = z.infer<typeof leaveBalanceSchema>
+
 export const hrisSummarySchema = z.object({
   date,
   active_employees: z.number().int().nonnegative(),

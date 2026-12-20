@@ -8,12 +8,14 @@ import (
 )
 
 type ApprovalRequest struct {
-	Requester   Actor
-	ApproverID  *uuid.UUID
-	SubjectType string
-	SubjectID   uuid.UUID
-	Title       string
-	Description *string
+	Requester  Actor
+	ApproverID *uuid.UUID
+	// ApproverDivisionID limits a division head approver to this division. Admins are always accepted.
+	ApproverDivisionID *uuid.UUID
+	SubjectType        string
+	SubjectID          uuid.UUID
+	Title              string
+	Description        *string
 }
 
 type ApprovalResult struct {

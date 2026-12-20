@@ -327,21 +327,22 @@ func (q *Queries) ListRequested(ctx context.Context, arg ListRequestedParams) ([
 }
 
 const lockApproverCandidate = `-- name: LockApproverCandidate :one
-select role, is_active
+select role, is_active, division_id
 from users
 where id = $1
 for share
 `
 
 type LockApproverCandidateRow struct {
-	Role     string
-	IsActive bool
+	Role       string
+	IsActive   bool
+	DivisionID *uuid.UUID
 }
 
 func (q *Queries) LockApproverCandidate(ctx context.Context, id uuid.UUID) (LockApproverCandidateRow, error) {
 	row := q.db.QueryRow(ctx, lockApproverCandidate, id)
 	var i LockApproverCandidateRow
-	err := row.Scan(&i.Role, &i.IsActive)
+	err := row.Scan(&i.Role, &i.IsActive, &i.DivisionID)
 	return i, err
 }
 

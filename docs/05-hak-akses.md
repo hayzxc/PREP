@@ -15,7 +15,7 @@ Default: tolak. Akses hanya diberikan oleh aturan di file ini.
 | Buat tugas | Untuk staff di satu divisi | Tidak | Untuk staff divisinya | Tidak |
 | Lihat tugas | Semua divisi | Tidak | Semua di divisinya | Yang ditugaskan kepadanya |
 | Ubah status tugas | `done`, revisi, `cancelled` | Tidak | `done`, revisi, `cancelled` | `in_progress`, `review` |
-| Buat pengajuan, termasuk cuti dan izin | Tidak | Ya, memilih penyetuju | Ya, diputuskan admin | Ya, memilih penyetuju |
+| Buat pengajuan, termasuk cuti dan izin | Tidak | Ya, memilih penyetuju* | Ya, diputuskan admin | Ya, memilih penyetuju* |
 | Putuskan pengajuan | Dari kepala divisi, atau jika dipilih pengaju | Tidak | Jika dipilih pengaju | Tidak |
 | Lihat pengajuan | Jika pengaju atau penyetuju | Jika pengaju | Jika pengaju atau penyetuju | Jika pengaju |
 | Lihat semua cuti dan izin | Ya | Ya | Tidak | Tidak |
@@ -26,6 +26,8 @@ Default: tolak. Akses hanya diberikan oleh aturan di file ini.
 | Lihat slip gaji | Miliknya sendiri | Miliknya sendiri | Miliknya sendiri | Miliknya sendiri |
 | Ganti atau hapus foto profil | Miliknya sendiri | Miliknya sendiri | Miliknya sendiri | Miliknya sendiri |
 | Lihat audit log | Ya | Tidak | Tidak | Tidak |
+
+\* Untuk cuti dan izin, penyetujunya hanya kepala divisi sendiri atau admin.
 
 ## Aturan unduh file
 

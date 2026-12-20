@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import {
   getHrisSummary,
+  getLeaveBalance,
   getMyEmployeeProfile,
   getMyPayslip,
   getPayrollPeriod,
@@ -24,6 +25,7 @@ export const hrisQueryKeys = {
   attendance: (scope: AttendanceScope, month?: string) => ['hris', 'attendance', scope, month ?? 'all'] as const,
   summary: ['hris', 'summary'] as const,
   allLeaves: ['hris', 'leaves'] as const,
+  leaveBalance: ['hris', 'leaves', 'balance'] as const,
   leaves: (scope: LeaveScope) => ['hris', 'leaves', scope] as const,
   payrolls: ['hris', 'payrolls'] as const,
   payroll: (periodId: string) => ['hris', 'payrolls', periodId] as const,
@@ -71,6 +73,10 @@ export function useAttendanceList(scope: AttendanceScope, month?: string, enable
 
 export function useHrisSummary() {
   return useQuery({ queryKey: hrisQueryKeys.summary, queryFn: getHrisSummary })
+}
+
+export function useLeaveBalance() {
+  return useQuery({ queryKey: hrisQueryKeys.leaveBalance, queryFn: getLeaveBalance })
 }
 
 export function useLeaves(scope: LeaveScope, enabled = true) {

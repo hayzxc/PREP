@@ -8,6 +8,7 @@ import {
   employeeMutationListSchema,
   employeeSchema,
   hrisSummarySchema,
+  leaveBalanceSchema,
   leaveRequestListSchema,
   leaveRequestSchema,
   payrollItemSchema,
@@ -99,6 +100,10 @@ export async function listAttendance(scope: AttendanceScope, month?: string) {
 
 export function getHrisSummary() {
   return apiJson(hrisSummarySchema, { method: 'GET', path: '/hris/summary' })
+}
+
+export function getLeaveBalance() {
+  return apiJson(leaveBalanceSchema, { method: 'GET', path: '/hris/leaves/balance' })
 }
 
 export type LeaveScope = 'mine' | 'all'

@@ -27,13 +27,17 @@ describe('Beranda', () => {
     expect(screen.getByText('Dewi')).toBeTruthy()
     expect(screen.getByRole('button', { name: /Perlu diputuskan/ })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Ajukan cuti' })).toBeNull()
+    expect(requests.map((req) => req.path)).not.toContain('/hris/leaves/balance')
     await waitFor(() => {
       expect(requests.find((req) => req.path === '/tasks')?.query).toMatchObject({ scope: 'all' })
     })
   })
 
   it('staff melihat pesan, cuti, dan tugasnya tanpa meminta data HRIS atau persetujuan', async () => {
-    const requests = renderWithApi(<HomePage me={makeProfile('staff')} />, {})
+    const requests = renderWithApi(<HomePage me={makeProfile('staff')} />, {
+      'GET /hris/leaves/balance': { year: 2026, total_days: 12, used_days: 5, remaining_days: 7 },
+    })
+    expect(await screen.findByRole('button', { name: /Sisa cuti tahun ini\s*7 hari/ })).toBeTruthy()
     await userEvent.click(await screen.findByRole('button', { name: /Cuti\/izin terakhir\s*Belum ada/ }))
     expect(useNavStore.getState().view).toBe('leave')
     expect(screen.getByRole('button', { name: 'Ajukan cuti' })).toBeTruthy()

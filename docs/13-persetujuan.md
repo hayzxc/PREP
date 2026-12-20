@@ -6,7 +6,7 @@ Satu alur persetujuan untuk semua modul. Pengajuan umum dibuat dari halaman Pers
 
 ## Perilaku
 
-- Staff dan HR memilih satu penyetuju: kepala divisi (divisi mana pun) atau admin yang aktif.
+- Staff dan HR memilih satu penyetuju: kepala divisi (divisi mana pun) atau admin yang aktif. Modul lain bisa membatasinya ke satu divisi lewat `ApproverDivisionID`; cuti dan izin hanya menerima kepala divisi pengaju atau admin.
 - Pengajuan kepala divisi diputuskan oleh admin. `approver_id` kosong, dan admin aktif mana pun bisa memutuskan. Cukup satu keputusan.
 - Admin tidak membuat pengajuan.
 - Menu Persetujuan hanya tampil untuk admin dan kepala divisi. Staff dan HR mengajukan cuti dan izin dari halaman Cuti & Izin.

@@ -54,6 +54,7 @@ type env struct {
 	pool     *pgxpool.Pool
 	router   http.Handler
 	channels *fakeChannels
+	svc      *hris.Service
 	divOps   uuid.UUID
 	divFin   uuid.UUID
 	admin    contract.Actor
@@ -92,6 +93,8 @@ func setup(t *testing.T) *env {
 	approval.NewHandler(approvalSvc).Routes(r)
 	notify.NewHandler(notifySvc).Routes(r)
 	e.router = r
+
+	e.svc = svc
 
 	e.divOps = testdb.CreateDivision(t, pool, "Operasional")
 	e.divFin = testdb.CreateDivision(t, pool, "Keuangan")

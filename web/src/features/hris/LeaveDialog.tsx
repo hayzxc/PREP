@@ -10,9 +10,10 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
-import { approverCandidates } from '@/features/approvals/permissions'
 import { leaveTypeLabels, roleLabels } from '@/lib/format'
 import { toastInfo } from '@/stores/toast'
+import { LeaveBalanceText } from './LeaveBalanceText'
+import { leaveApproverCandidates } from './permissions'
 
 type LeaveKind = 'leave' | 'absence'
 
@@ -67,6 +68,7 @@ function LeaveDialog({ me, kind, onClose }: { me: Profile; kind: LeaveKind; onCl
           </DialogDescription>
         </DialogHeader>
         <form className="space-y-3" onSubmit={submit}>
+          {kind === 'leave' ? <LeaveBalanceText /> : null}
           {kind === 'absence' ? (
             <div className="space-y-1.5">
               <Label htmlFor="leave-type">Jenis izin</Label>
@@ -145,7 +147,7 @@ function LeaveDialog({ me, kind, onClose }: { me: Profile; kind: LeaveKind; onCl
                 }}
               >
                 <NativeSelectOption value="">Pilih penyetuju</NativeSelectOption>
-                {approverCandidates(users, me).map((user) => (
+                {leaveApproverCandidates(users, me).map((user) => (
                   <NativeSelectOption key={user.id} value={user.id}>
                     {`${user.name} (${roleLabels[user.role]})`}
                   </NativeSelectOption>

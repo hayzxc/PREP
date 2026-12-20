@@ -43,6 +43,7 @@ const (
 var (
 	errApproverRequired = platform.Validation("Pilih penyetuju.")
 	errInvalidApprover  = platform.Validation("Penyetuju harus kepala divisi atau admin yang aktif.")
+	errOtherDivision    = platform.Validation("Penyetuju harus kepala divisi Anda atau admin yang aktif.")
 	errApproverFixed    = platform.Validation("Pengajuan kepala divisi diputuskan oleh admin, jadi penyetuju tidak bisa dipilih.")
 	errAlreadyPending   = platform.Validation("Data ini masih punya pengajuan yang menunggu keputusan.")
 	errInvalidCursor    = platform.Validation("Parameter before tidak valid.")
@@ -249,6 +250,10 @@ func checkApprover(ctx context.Context, q *store.Queries, req contract.ApprovalR
 	}
 	if !candidate.IsActive || !canApprove(candidate.Role) {
 		return errInvalidApprover
+	}
+	if req.ApproverDivisionID != nil && candidate.Role == contract.RoleHead &&
+		(candidate.DivisionID == nil || *candidate.DivisionID != *req.ApproverDivisionID) {
+		return errOtherDivision
 	}
 	return nil
 }
