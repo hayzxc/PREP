@@ -3,9 +3,12 @@ select id, password_hash, is_active
 from users
 where email = $1;
 
--- name: CreateSession :exec
+-- name: CreateSession :execrows
 insert into sessions (id, user_id, token_hash, expires_at)
-values ($1, $2, $3, $4);
+select sqlc.arg(id)::uuid, u.id, sqlc.arg(token_hash)::bytea, sqlc.arg(expires_at)::timestamptz
+from users u
+where u.id = sqlc.arg(user_id) and u.is_active
+for share of u;
 
 -- name: GetSessionActor :one
 select s.id as session_id, u.id, u.division_id, u.role

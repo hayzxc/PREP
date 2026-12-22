@@ -46,7 +46,7 @@ boleh_unduh(user, file) =
 - Pengajuan hanya terlihat oleh pengaju dan penyetujunya. Orang lain mendapat 404, termasuk admin yang bukan penyetuju. Tidak ada yang bisa memutuskan pengajuannya sendiri. Hanya pengaju yang bisa membatalkan. Orang yang sudah memutuskan tetap bisa melihat pengajuan itu meski perannya berubah. Lihat [13-persetujuan.md](13-persetujuan.md).
 - Admin dan HR melihat data cuti dan izin semua orang dari HRIS, tetapi pengajuan umum orang lain tetap tertutup. Lihat [14-hris.md](14-hris.md).
 - Membuka semua modul untuk admin tidak membuka DM dan file pribadi. Lampiran tugas bisa dibuka admin karena admin melihat tugasnya.
-- User nonaktif tidak bisa login. Semua sesinya dicabut dan WebSocket-nya diputus.
+- User nonaktif tidak bisa login, termasuk saat dinonaktifkan ketika login sedang diproses. Semua sesinya dicabut dan WebSocket-nya diputus.
 - Admin bisa membuat akun admin lain atau menjadikan user lain admin. Peran lain tidak bisa.
 - Admin tidak bisa mengubah perannya sendiri atau menonaktifkan akunnya sendiri, sehingga selalu ada admin aktif.
 - Mengubah peran user menjadi `admin` wajib mengirim `division_id: null` secara eksplisit.

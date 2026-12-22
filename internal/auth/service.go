@@ -104,7 +104,7 @@ func (s *Service) Login(ctx context.Context, email, plain, ip string) (LoginResu
 		return LoginResult{}, err
 	}
 	expiresAt := s.now().Add(platform.SessionTTL).UTC()
-	err = s.q.CreateSession(ctx, store.CreateSessionParams{
+	created, err := s.q.CreateSession(ctx, store.CreateSessionParams{
 		ID:        uuid.New(),
 		UserID:    user.ID,
 		TokenHash: hash,
@@ -112,6 +112,9 @@ func (s *Service) Login(ctx context.Context, email, plain, ip string) (LoginResu
 	})
 	if err != nil {
 		return LoginResult{}, fmt.Errorf("create session: %w", err)
+	}
+	if created == 0 {
+		return LoginResult{}, s.failLogin(ctx, email, ip, "inactive")
 	}
 	profile, err := s.profile(ctx, user.ID)
 	if err != nil {

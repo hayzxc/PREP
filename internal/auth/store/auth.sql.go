@@ -12,26 +12,32 @@ import (
 	"github.com/google/uuid"
 )
 
-const createSession = `-- name: CreateSession :exec
+const createSession = `-- name: CreateSession :execrows
 insert into sessions (id, user_id, token_hash, expires_at)
-values ($1, $2, $3, $4)
+select $1::uuid, u.id, $2::bytea, $3::timestamptz
+from users u
+where u.id = $4 and u.is_active
+for share of u
 `
 
 type CreateSessionParams struct {
 	ID        uuid.UUID
-	UserID    uuid.UUID
 	TokenHash []byte
 	ExpiresAt time.Time
+	UserID    uuid.UUID
 }
 
-func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) error {
-	_, err := q.db.Exec(ctx, createSession,
+func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, createSession,
 		arg.ID,
-		arg.UserID,
 		arg.TokenHash,
 		arg.ExpiresAt,
+		arg.UserID,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const getLoginUser = `-- name: GetLoginUser :one
