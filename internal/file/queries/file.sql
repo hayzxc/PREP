@@ -123,3 +123,20 @@ select exists (
   from files
   where storage_key = @storage_key
 );
+
+-- name: ListFileAudience :many
+select fr.user_id
+from file_recipients fr
+where fr.file_id = @file_id and fr.revoked_at is null and fr.user_id <> @owner_id
+union
+select cm.user_id
+from message_files mf
+join messages m on m.id = mf.message_id
+join conversation_members cm on cm.conversation_id = m.conversation_id
+where mf.file_id = @file_id
+  and cm.user_id <> @owner_id
+  and not exists (
+    select 1
+    from file_recipients revoked
+    where revoked.file_id = mf.file_id and revoked.user_id = cm.user_id and revoked.revoked_at is not null
+  );

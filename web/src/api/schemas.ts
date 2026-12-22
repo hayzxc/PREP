@@ -103,6 +103,7 @@ export const messageSchema = z.object({
   reply_to: messageId.nullable(),
   client_msg_id: id,
   files: list(messageFileSchema),
+  revoked_files: z.number().int().nonnegative(),
   created_at: timestamp,
 })
 export type Message = z.infer<typeof messageSchema>
@@ -249,6 +250,13 @@ export const fileReceivedPayloadSchema = z.object({
   original_name: z.string(),
 })
 
+export const fileNotificationPayloadSchema = z.union([
+  fileReceivedPayloadSchema,
+  z.object({ sender_id: id, revoked: z.literal(true) }),
+])
+
+export const fileRevokedEventSchema = z.object({ file_id: id })
+
 export const taskAssignedPayloadSchema = z.object({ task_id: id })
 
 export const taskUpdatedPayloadSchema = z.object({
@@ -281,7 +289,7 @@ export const notificationPageSchema = z.object({
 
 export type NotificationContent =
   | { type: 'mention'; payload: z.infer<typeof mentionPayloadSchema> }
-  | { type: 'file.received'; payload: z.infer<typeof fileReceivedPayloadSchema> }
+  | { type: 'file.received'; payload: z.infer<typeof fileNotificationPayloadSchema> }
   | { type: 'task.assigned'; payload: z.infer<typeof taskAssignedPayloadSchema> }
   | { type: 'task.updated'; payload: z.infer<typeof taskUpdatedPayloadSchema> }
   | { type: 'approval.requested'; payload: z.infer<typeof approvalRequestedPayloadSchema> }
@@ -305,7 +313,7 @@ function parseNotificationContent(type: string, payload: unknown): NotificationC
       return parsed.success ? { type, payload: parsed.data } : null
     }
     case 'file.received': {
-      const parsed = fileReceivedPayloadSchema.safeParse(payload)
+      const parsed = fileNotificationPayloadSchema.safeParse(payload)
       return parsed.success ? { type, payload: parsed.data } : null
     }
     case 'task.assigned': {
@@ -362,6 +370,7 @@ export type ServerEvent =
   | { type: 'presence'; data: z.infer<typeof presenceEventSchema> }
   | { type: 'conversation.updated'; data: z.infer<typeof conversationUpdatedEventSchema> }
   | { type: 'file.received'; data: z.infer<typeof fileReceivedPayloadSchema> }
+  | { type: 'file.revoked'; data: z.infer<typeof fileRevokedEventSchema> }
   | { type: 'task.assigned'; data: z.infer<typeof taskAssignedPayloadSchema> }
   | { type: 'task.updated'; data: z.infer<typeof taskUpdatedPayloadSchema> }
   | { type: 'approval.requested'; data: z.infer<typeof approvalRequestedPayloadSchema> }
@@ -398,6 +407,10 @@ export function parseServerEvent(raw: unknown): ServerEvent | null {
     }
     case 'file.received': {
       const parsed = fileReceivedPayloadSchema.safeParse(data)
+      return parsed.success ? { type, data: parsed.data } : null
+    }
+    case 'file.revoked': {
+      const parsed = fileRevokedEventSchema.safeParse(data)
       return parsed.success ? { type, data: parsed.data } : null
     }
     case 'task.assigned': {

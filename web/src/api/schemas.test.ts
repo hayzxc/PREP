@@ -45,6 +45,7 @@ describe('validasi skema respons', () => {
       reply_to: null,
       client_msg_id: ids.file,
       files: null,
+      revoked_files: 0,
       created_at: '2026-12-14T04:56:00.123456Z',
     })
     expect(parsed.body).toBe('')
@@ -60,6 +61,12 @@ describe('validasi skema respons', () => {
     expect(messageSchema.safeParse({ ...makeMessage(1), files: [withoutField] }).success).toBe(false)
   })
 
+  it('pesan wajib memuat revoked_files berupa bilangan bulat tidak negatif', () => {
+    expect(messageSchema.parse(makeMessage(1, { revoked_files: 2 })).revoked_files).toBe(2)
+    expect(messageSchema.safeParse({ ...makeMessage(1), revoked_files: undefined }).success).toBe(false)
+    expect(messageSchema.safeParse(makeMessage(1, { revoked_files: -1 })).success).toBe(false)
+  })
+
   it('menolak pesan dengan waktu bukan RFC 3339', () => {
     const result = messageSchema.safeParse({
       id: 1,
@@ -69,6 +76,7 @@ describe('validasi skema respons', () => {
       reply_to: null,
       client_msg_id: ids.file,
       files: [],
+      revoked_files: 0,
       created_at: '14/12/2026',
     })
     expect(result.success).toBe(false)
@@ -158,7 +166,40 @@ describe('validasi skema respons', () => {
   })
 })
 
+describe('notifikasi file.received', () => {
+  const parse = (payload: unknown) =>
+    toNotificationPage(
+      notificationPageSchema.parse({
+        items: [{ id: ids.task, type: 'file.received', payload, read_at: null, created_at: '2026-12-14T04:56:00Z' }],
+        next_before: null,
+      }),
+    ).items.map((item) => item.payload)
+
+  it('membaca payload aktif dan payload yang sudah dicabut', () => {
+    const active = { file_id: ids.file, sender_id: ids.other, original_name: 'laporan.pdf' }
+    expect(parse(active)).toEqual([active])
+    expect(parse({ sender_id: ids.other, revoked: true })).toEqual([{ sender_id: ids.other, revoked: true }])
+  })
+
+  it('membuang payload tanpa file yang tidak ditandai dicabut', () => {
+    expect(parse({ sender_id: ids.other })).toEqual([])
+    expect(parse({ sender_id: ids.other, revoked: false })).toEqual([])
+  })
+})
+
 describe('parseServerEvent', () => {
+  it('membaca event file.revoked', () => {
+    expect(parseServerEvent({ type: 'file.revoked', data: { file_id: ids.file } })).toEqual({
+      type: 'file.revoked',
+      data: { file_id: ids.file },
+    })
+    expect(parseServerEvent({ type: 'file.revoked', data: { sender_id: ids.other, revoked: true } })).toBeNull()
+  })
+
+  it('event file.received tetap wajib memuat nama file', () => {
+    expect(parseServerEvent({ type: 'file.received', data: { sender_id: ids.other, revoked: true } })).toBeNull()
+  })
+
   it('membaca event presence', () => {
     expect(parseServerEvent({ type: 'presence', data: { user_id: ids.other, online: true } })).toEqual({
       type: 'presence',

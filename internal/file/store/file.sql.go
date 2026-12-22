@@ -231,6 +231,49 @@ func (q *Queries) ListActiveUserIDs(ctx context.Context, ids []uuid.UUID) ([]uui
 	return items, nil
 }
 
+const listFileAudience = `-- name: ListFileAudience :many
+select fr.user_id
+from file_recipients fr
+where fr.file_id = $1 and fr.revoked_at is null and fr.user_id <> $2
+union
+select cm.user_id
+from message_files mf
+join messages m on m.id = mf.message_id
+join conversation_members cm on cm.conversation_id = m.conversation_id
+where mf.file_id = $1
+  and cm.user_id <> $2
+  and not exists (
+    select 1
+    from file_recipients revoked
+    where revoked.file_id = mf.file_id and revoked.user_id = cm.user_id and revoked.revoked_at is not null
+  )
+`
+
+type ListFileAudienceParams struct {
+	FileID  uuid.UUID
+	OwnerID uuid.UUID
+}
+
+func (q *Queries) ListFileAudience(ctx context.Context, arg ListFileAudienceParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listFileAudience, arg.FileID, arg.OwnerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var user_id uuid.UUID
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listFileDownloads = `-- name: ListFileDownloads :many
 select user_id, downloaded_at
 from file_downloads

@@ -40,6 +40,7 @@ export function makeMessage(id: number, overrides: Partial<Message> = {}): Messa
     reply_to: null,
     client_msg_id: crypto.randomUUID(),
     files: [],
+    revoked_files: 0,
     created_at: '2026-12-14T04:56:00Z',
     ...overrides,
   }

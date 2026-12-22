@@ -24,3 +24,16 @@ set read_at = now()
 where user_id = sqlc.arg(user_id)
   and id = any(sqlc.arg(ids)::uuid[])
   and read_at is null;
+
+-- name: ListRevokedFiles :many
+select f.id, f.owner_id
+from files f
+where f.id = any(sqlc.arg(file_ids)::uuid[])
+  and (
+    f.revoked_at is not null
+    or exists (
+      select 1
+      from file_recipients fr
+      where fr.file_id = f.id and fr.user_id = sqlc.arg(user_id) and fr.revoked_at is not null
+    )
+  );

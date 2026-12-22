@@ -45,7 +45,7 @@ Endpoint daftar mengembalikan `{ "items": [ ... ] }`. Endpoint dengan `before` m
 | `DELETE /me/avatar` | | Hapus foto profil |
 | `GET /users/{id}/avatar` | | Foto profil (JPEG). `Cache-Control: private, no-cache` dengan `ETag` dari `avatar_id`; 304 jika `If-None-Match` cocok. 404 jika tidak ada |
 | `GET /users` | `division_id?` | Direktori: `id`, `name`, `role`, `division_id`, `is_active`, `avatar_id`; admin juga mendapat `email`, `created_at` |
-| `POST /users` | `name`, `email`, `password`, `role`, `division_id` | Buat akun |
+| `POST /users` | `name`, `email`, `password`, `role`, `division_id` | Buat akun, termasuk admin lain (tanpa `division_id`) |
 | `PATCH /users/{id}` | `name?`, `role?`, `division_id?`, `is_active?` | Ubah akun |
 | `GET /divisions` | | Daftar divisi |
 | `POST /divisions` | `name` | Buat divisi |
@@ -111,6 +111,7 @@ Amplop pesan:
 | `presence` | server ke klien | `user_id`, `online`. Dikirim ke semua user yang online; saat tersambung klien menerima daftar user yang sedang online |
 | `conversation.updated` | server ke klien | `conversation_id`. Dikirim ke anggota saat percakapan dibuat, diganti nama, atau anggotanya berubah, termasuk ke anggota yang dikeluarkan dan termasuk perubahan oleh sistem (user baru, pindah divisi, ganti nama divisi) |
 | `file.received` | server ke klien | `file_id`, `sender_id`, `original_name` |
+| `file.revoked` | server ke klien | `file_id`. Dikirim ke user yang kehilangan akses file di chat atau kiriman langsung |
 | `task.assigned` | server ke klien | `task_id` |
 | `task.updated` | server ke klien | `task_id`, `user_id`, `status` |
 | `approval.requested` | server ke klien | `approval_id`, `requester_id` |
@@ -125,7 +126,7 @@ Mengirim pesan dilakukan lewat REST, bukan WebSocket.
 | `type` | `payload` | Dibuat oleh |
 | --- | --- | --- |
 | `mention` | `conversation_id`, `message_id`, `sender_id` | chat |
-| `file.received` | `file_id`, `sender_id`, `original_name` | file, hanya untuk penerima langsung (`recipient_ids`) |
+| `file.received` | `file_id`, `sender_id`, `original_name`; setelah aksesnya dicabut menjadi `sender_id` dan `revoked: true` | file, hanya untuk penerima langsung (`recipient_ids`) |
 | `task.assigned` | `task_id` | tugas |
 | `task.updated` | `task_id`, `user_id`, `status` | tugas |
 | `approval.requested` | `approval_id`, `requester_id` | persetujuan, untuk penyetuju |
@@ -142,6 +143,7 @@ Objek pesan:
   "reply_to": null,
   "client_msg_id": "uuid",
   "files": [{ "id": "uuid", "original_name": "laporan.pdf", "size_bytes": 12345, "revoked_at": null }],
+  "revoked_files": 0,
   "created_at": "2026-12-14T04:56:00Z"
 }
 ```

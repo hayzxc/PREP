@@ -25,6 +25,7 @@ const conversation: Conversation = {
   created_at: '2026-12-14T04:00:00Z',
 }
 const file = makeMessageFile()
+const revokedText = 'File ini telah dicabut'
 
 let requests: ApiRequest[] = []
 
@@ -129,7 +130,7 @@ describe('CHAT-06: Klik kanan pada pesan membuka menu balas, salin, dan kelola f
       </QueryClientProvider>,
     )
     expect(await screen.findByText('Akses dicabut')).toBeTruthy()
-    expect(screen.queryByText('File tidak lagi tersedia.')).toBeNull()
+    expect(screen.queryByText(revokedText)).toBeNull()
     fireEvent.contextMenu(screen.getByText('laporan.pdf'))
     expect(menuLabels()).toEqual(['Balas', 'Unduh', 'Status unduh dan akses'])
     await userEvent.keyboard('{Escape}')
@@ -155,7 +156,35 @@ describe('CHAT-06: Klik kanan pada pesan membuka menu balas, salin, dan kelola f
 
   it('pesan yang filenya sudah tidak dikirim server diberi keterangan', () => {
     show([makeMessage(1, { body: '' })])
-    expect(screen.getByText('File tidak lagi tersedia.')).toBeTruthy()
+    expect(screen.getAllByText(revokedText)).toHaveLength(1)
+  })
+})
+
+describe('FILE-03: penerima melihat tulisan "File ini telah dicabut" tanpa nama filenya', () => {
+  it('satu baris untuk tiap file yang dicabut', () => {
+    show([makeMessage(1, { body: '', revoked_files: 2 })])
+    expect(screen.getAllByText(revokedText)).toHaveLength(2)
+  })
+
+  it('baris tetap tampil bersama teks dan file lain', () => {
+    show([makeMessage(1, { files: [file], revoked_files: 1 })])
+    const bubble = screen.getByText('pesan 1').closest('[data-bubble]')
+    expect(bubble?.textContent).toContain('laporan.pdf')
+    expect(bubble?.textContent).toContain(revokedText)
+  })
+
+  it('pesan tanpa file yang dicabut tidak diberi keterangan', () => {
+    show([makeMessage(1), makeMessage(2, { body: '', files: [file] })])
+    expect(screen.queryByText(revokedText)).toBeNull()
+  })
+
+  it('kutipan dan pratinjau balasan memakai keterangan yang sama', async () => {
+    show([makeMessage(1, { body: '', revoked_files: 1 }), makeMessage(2, { reply_to: 1 })])
+    const quoted = screen.getByText('pesan 2').closest('[data-bubble]')
+    expect(quoted?.textContent).toContain(`Budi: ${revokedText}`)
+    fireEvent.contextMenu(screen.getByText(revokedText, { selector: 'p' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Balas' }))
+    expect(screen.getAllByText(revokedText, { selector: 'p' })).toHaveLength(2)
   })
 })
 

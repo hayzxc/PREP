@@ -13,9 +13,8 @@ import { toastError } from '@/stores/toast'
 import { ConversationFilesPanel } from './ConversationFilesPanel'
 import { Composer, type ReplyTarget } from './Composer'
 import { MembersDialog } from './MembersDialog'
-import { bodyToPlainText } from './mention'
 import { MessageItem, PendingItem } from './MessageItem'
-import { lastMessageId, type PendingMessage } from './messages'
+import { lastMessageId, messagePreview, type PendingMessage } from './messages'
 import { conversationTitle, dmPartner } from './permissions'
 import { deliverPending, refreshConversation } from './send'
 import { applyReadToList, loadLatest, loadOlder, updateConversationCache } from './sync'
@@ -191,7 +190,7 @@ export function ConversationView({ conversation, me, byId, nameOf }: Conversatio
     setReplyTo({
       id: message.id,
       senderName: message.sender_id === me.id ? 'Anda' : nameOf(message.sender_id),
-      preview: bodyToPlainText(message.body, nameOf).slice(0, 120) || 'Lampiran',
+      preview: messagePreview(message, nameOf),
     })
   }
 

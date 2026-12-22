@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { queryKeys } from '@/api/queries'
 import type { Conversation } from '@/api/schemas'
 import { useChatStore } from '@/stores/chat'
-import { ids, makeMessage } from '@/test/fixtures'
+import { ids, makeMessage, makeMessageFile } from '@/test/fixtures'
 import { handleServerEvent } from './events'
 
 const known: Conversation = {
@@ -63,6 +63,45 @@ describe('handleServerEvent', () => {
     expect(useChatStore.getState().presence[ids.other]).toBe(true)
     useChatStore.getState().resetPresence()
     expect(useChatStore.getState().presence[ids.other]).toBeUndefined()
+  })
+
+  describe('file.revoked', () => {
+    const file = makeMessageFile()
+    const kept = makeMessageFile({ id: ids.task, original_name: 'foto.png' })
+    const revoked = { type: 'file.revoked', data: { file_id: ids.file } } as const
+    const loaded = () => useChatStore.getState().byConversation[ids.conversation]?.messages.map(({ files, revoked_files }) => ({ files, revoked_files }))
+
+    it('mengganti file di pesan yang sudah dimuat dan hanya menghitungnya sekali', () => {
+      const { client } = setup()
+      useChatStore.getState().receivePage(ids.conversation, [makeMessage(1, { files: [file, kept], revoked_files: 1 })], null, 'latest', ids.self)
+      handleServerEvent(revoked, client, ids.self)
+      handleServerEvent(revoked, client, ids.self)
+      expect(loaded()).toEqual([{ files: [kept], revoked_files: 2 }])
+    })
+
+    it('tidak mengubah pesan milik pemilik file', () => {
+      const { client } = setup()
+      useChatStore.getState().receivePage(ids.conversation, [makeMessage(1, { sender_id: ids.self, files: [file] })], null, 'latest', ids.self)
+      handleServerEvent(revoked, client, ids.self)
+      expect(loaded()).toEqual([{ files: [file], revoked_files: 0 }])
+    })
+
+    it('halaman atau pesan yang terlambat tiba tidak memunculkan file itu lagi', () => {
+      const { client } = setup()
+      handleServerEvent(revoked, client, ids.self)
+      useChatStore.getState().receivePage(ids.conversation, [makeMessage(1, { files: [file] })], null, 'latest', ids.self)
+      handleServerEvent({ type: 'message.new', data: makeMessage(2, { files: [file] }) }, client, ids.self)
+      expect(loaded()).toEqual([
+        { files: [], revoked_files: 1 },
+        { files: [], revoked_files: 1 },
+      ])
+    })
+
+    it('memuat ulang notifikasi dan data file', () => {
+      const { client, invalidated } = setup()
+      handleServerEvent(revoked, client, ids.self)
+      expect(invalidated()).toEqual([queryKeys.notifications, queryKeys.file(ids.file)])
+    })
   })
 
   it('task.assigned memuat ulang tugas dan notifikasi', () => {

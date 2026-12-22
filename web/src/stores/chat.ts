@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type { Message } from '@/api/schemas'
-import { mergeMessages, settlePending, type PendingMessage } from '@/features/chat/messages'
+import { hideLostFiles, mergeMessages, settlePending, type PendingMessage } from '@/features/chat/messages'
 import type { ConnectionStatus } from '@/realtime/connection'
 
 export interface ConversationMessages {
@@ -17,12 +17,14 @@ interface ChatState {
   typing: Record<string, Record<string, number> | undefined>
   presence: Record<string, boolean | undefined>
   revokedFiles: Record<string, boolean | undefined>
+  lostFiles: Record<string, boolean | undefined>
   connection: ConnectionStatus
   activeConversationId: string | null
   setActiveConversation: (id: string | null) => void
   receivePage: (conversationId: string, items: Message[], nextBefore: number | null, mode: PageMode, selfId: string) => void
   receiveMessage: (message: Message, selfId: string) => void
   markFileRevoked: (fileId: string) => void
+  loseFile: (fileId: string, selfId: string) => void
   addPending: (pending: PendingMessage) => void
   updatePending: (conversationId: string, clientMsgId: string, patch: Partial<PendingMessage>) => void
   dropPending: (conversationId: string, clientMsgId: string) => void
@@ -45,6 +47,7 @@ const initial = {
   typing: {},
   presence: {},
   revokedFiles: {},
+  lostFiles: {},
   connection: 'stopped' as const,
   activeConversationId: null,
 }
@@ -57,7 +60,7 @@ export const useChatStore = create<ChatState>()((set) => ({
   receivePage: (conversationId, items, nextBefore, mode, selfId) => {
     set((state) => {
       const current = conversationMessages(state, conversationId)
-      const messages = mergeMessages(current.messages, items)
+      const messages = mergeMessages(current.messages, hideLostFiles(items, state.lostFiles, selfId))
       return {
         byConversation: {
           ...state.byConversation,
@@ -74,7 +77,7 @@ export const useChatStore = create<ChatState>()((set) => ({
   receiveMessage: (message, selfId) => {
     set((state) => {
       const current = conversationMessages(state, message.conversation_id)
-      const messages = mergeMessages(current.messages, [message])
+      const messages = mergeMessages(current.messages, hideLostFiles([message], state.lostFiles, selfId))
       const typing = state.typing[message.conversation_id]
       const restTyping = typing ? Object.fromEntries(Object.entries(typing).filter(([userId]) => userId !== message.sender_id)) : undefined
       return {
@@ -92,6 +95,18 @@ export const useChatStore = create<ChatState>()((set) => ({
   },
   markFileRevoked: (fileId) => {
     set((state) => ({ revokedFiles: { ...state.revokedFiles, [fileId]: true } }))
+  },
+  loseFile: (fileId, selfId) => {
+    set((state) => {
+      const lostFiles = { ...state.lostFiles, [fileId]: true }
+      const byConversation: ChatState['byConversation'] = {}
+      for (const [conversationId, entry] of Object.entries(state.byConversation)) {
+        byConversation[conversationId] = entry?.messages.some((message) => message.files.some((file) => file.id === fileId))
+          ? { ...entry, messages: hideLostFiles(entry.messages, lostFiles, selfId) }
+          : entry
+      }
+      return { lostFiles, byConversation }
+    })
   },
   addPending: (pending) => {
     set((state) => {

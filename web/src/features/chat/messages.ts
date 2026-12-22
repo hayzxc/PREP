@@ -1,4 +1,7 @@
 import type { Message, MessageFile } from '@/api/schemas'
+import { bodyToPlainText } from './mention'
+
+export const REVOKED_FILE_TEXT = 'File ini telah dicabut'
 
 export interface PendingMessage {
   clientMsgId: string
@@ -36,6 +39,33 @@ export function settlePending(
     }
   }
   return pending.filter((item) => !delivered.has(`${item.conversationId}:${item.clientMsgId}`))
+}
+
+export function hideLostFiles(
+  messages: readonly Message[],
+  lostFiles: Readonly<Record<string, boolean | undefined>>,
+  selfId: string,
+): Message[] {
+  return messages.map((message) => {
+    if (message.sender_id === selfId) {
+      return message
+    }
+    const files = message.files.filter((file) => lostFiles[file.id] !== true)
+    const lost = message.files.length - files.length
+    return lost === 0 ? message : { ...message, files, revoked_files: message.revoked_files + lost }
+  })
+}
+
+export function revokedFileCount(message: Message): number {
+  const empty = message.body === '' && message.files.length === 0
+  return empty ? Math.max(1, message.revoked_files) : message.revoked_files
+}
+
+export function messagePreview(message: Message, nameOf: (userId: string) => string): string {
+  if (message.body === '') {
+    return message.files.length > 0 ? 'Lampiran' : REVOKED_FILE_TEXT
+  }
+  return bodyToPlainText(message.body, nameOf).slice(0, 120)
 }
 
 export interface SharedFile {

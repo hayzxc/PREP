@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -127,12 +129,16 @@ func (s *Service) List(ctx context.Context, actor contract.Actor, beforeParam st
 	if err != nil {
 		return Page{}, fmt.Errorf("list notifications: %w", err)
 	}
+	payloads, err := s.visiblePayloads(ctx, actor.ID, rows)
+	if err != nil {
+		return Page{}, fmt.Errorf("list notifications: %w", err)
+	}
 	page := Page{Items: make([]Notification, 0, len(rows))}
-	for _, row := range rows {
+	for i, row := range rows {
 		page.Items = append(page.Items, Notification{
 			ID:        row.ID,
 			Type:      row.Type,
-			Payload:   json.RawMessage(row.Payload),
+			Payload:   payloads[i],
 			ReadAt:    utcPtr(row.ReadAt),
 			CreatedAt: row.CreatedAt.UTC(),
 		})
@@ -142,6 +148,63 @@ func (s *Service) List(ctx context.Context, actor contract.Actor, beforeParam st
 		page.NextBefore = &last
 	}
 	return page, nil
+}
+
+type revokedFilePayload struct {
+	SenderID uuid.UUID `json:"sender_id"`
+	Revoked  bool      `json:"revoked"`
+}
+
+func (s *Service) visiblePayloads(ctx context.Context, userID uuid.UUID, rows []store.ListNotificationsRow) ([]json.RawMessage, error) {
+	payloads := make([]json.RawMessage, len(rows))
+	fileIDs := make(map[int]uuid.UUID)
+	for i, row := range rows {
+		payloads[i] = row.Payload
+		if row.Type != KindFileReceived {
+			continue
+		}
+		if id, ok := payloadFileID(row.Payload); ok {
+			fileIDs[i] = id
+		}
+	}
+	if len(fileIDs) == 0 {
+		return payloads, nil
+	}
+	revoked, err := s.q.ListRevokedFiles(ctx, store.ListRevokedFilesParams{
+		FileIds: unique(slices.Collect(maps.Values(fileIDs))),
+		UserID:  userID,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list revoked files: %w", err)
+	}
+	owners := make(map[uuid.UUID]uuid.UUID, len(revoked))
+	for _, f := range revoked {
+		owners[f.ID] = f.OwnerID
+	}
+	for i, id := range fileIDs {
+		owner, ok := owners[id]
+		if !ok {
+			continue
+		}
+		payloads[i], err = json.Marshal(revokedFilePayload{SenderID: owner, Revoked: true})
+		if err != nil {
+			return nil, fmt.Errorf("encode revoked file payload: %w", err)
+		}
+	}
+	return payloads, nil
+}
+
+func payloadFileID(payload []byte) (uuid.UUID, bool) {
+	var data map[string]any
+	if err := json.Unmarshal(payload, &data); err != nil {
+		return uuid.Nil, false
+	}
+	text, ok := data["file_id"].(string)
+	if !ok {
+		return uuid.Nil, false
+	}
+	id, err := uuid.Parse(text)
+	return id, err == nil
 }
 
 func (s *Service) MarkRead(ctx context.Context, actor contract.Actor, ids []uuid.UUID) error {

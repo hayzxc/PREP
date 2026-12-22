@@ -90,6 +90,7 @@ type Message struct {
 	ReplyTo        *int64    `json:"reply_to"`
 	ClientMsgID    uuid.UUID `json:"client_msg_id"`
 	Files          []FileRef `json:"files"`
+	RevokedFiles   int       `json:"revoked_files"`
 	CreatedAt      time.Time `json:"created_at"`
 }
 
@@ -648,6 +649,7 @@ func (sm storedMessage) viewFor(reader uuid.UUID) Message {
 			m.Files = append(m.Files, f.ref)
 		}
 	}
+	m.RevokedFiles = len(sm.files) - len(m.Files)
 	return m
 }
 
@@ -864,7 +866,7 @@ func (s *Service) broadcast(ctx context.Context, id int64) (storedMessage, error
 	same := make([]uuid.UUID, 0, len(members))
 	for _, member := range members {
 		view := sm.viewFor(member)
-		if slices.Equal(view.Files, shared.Files) {
+		if view.RevokedFiles == shared.RevokedFiles && slices.Equal(view.Files, shared.Files) {
 			same = append(same, member)
 			continue
 		}

@@ -47,6 +47,7 @@ boleh_unduh(user, file) =
 - Admin dan HR melihat data cuti dan izin semua orang dari HRIS, tetapi pengajuan umum orang lain tetap tertutup. Lihat [14-hris.md](14-hris.md).
 - Membuka semua modul untuk admin tidak membuka DM dan file pribadi. Lampiran tugas bisa dibuka admin karena admin melihat tugasnya.
 - User nonaktif tidak bisa login. Semua sesinya dicabut dan WebSocket-nya diputus.
+- Admin bisa membuat akun admin lain atau menjadikan user lain admin. Peran lain tidak bisa.
 - Admin tidak bisa mengubah perannya sendiri atau menonaktifkan akunnya sendiri, sehingga selalu ada admin aktif.
 - Mengubah peran user menjadi `admin` wajib mengirim `division_id: null` secara eksplisit.
 - Kepala berarti setiap user ber-`role = 'head'` di divisi itu, bukan hanya pembuat tugas.
@@ -56,7 +57,7 @@ boleh_unduh(user, file) =
 - Pindah divisi atau menjadi admin mengeluarkan user dari semua channel divisi lamanya.
 - Lampiran tugas boleh ditambahkan oleh admin, kepala divisi tugas itu, dan staff penerimanya selama status penerima itu belum `done` atau `cancelled`.
 - Pencabutan file hanya oleh pemiliknya. Pencabutan tidak menghapus objek di penyimpanan.
-- Penerima yang aksesnya dicabut tidak lagi melihat file itu (nama, ukuran, ID) di pesan DM-nya. Pengirim tetap melihatnya. File yang dicabut seluruhnya hanya dikirim ke pemiliknya, dengan `revoked_at` terisi.
+- Penerima yang aksesnya dicabut tidak lagi melihat file itu (nama, ukuran, ID) di pesan maupun notifikasi. Sebagai gantinya tampil tulisan "File ini telah dicabut"; server hanya mengirim jumlahnya (`revoked_files`). Pengirim tetap melihatnya. File yang dicabut seluruhnya hanya dikirim ke pemiliknya, dengan `revoked_at` terisi.
 - Unduhan dan upgrade WebSocket yang datang dari situs lain (`Sec-Fetch-Site: cross-site`) ditolak.
 - Staff hanya melihat baris penugasan dan riwayat miliknya sendiri pada tugas yang sama; komentar dan lampiran terlihat semua penerima.
 - Tugas yang semua penerimanya sudah `done` atau `cancelled` tidak bisa diubah lagi dan tidak bisa diberi lampiran baru (403). Komentar tetap boleh.

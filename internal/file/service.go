@@ -19,6 +19,7 @@ import (
 
 const (
 	EventFileReceived          = "file.received"
+	EventFileRevoked           = "file.revoked"
 	ActionFileRevoked          = "file.revoked"
 	ActionFileRecipientRevoked = "file.recipient_revoked"
 
@@ -98,6 +99,10 @@ type fileEvent struct {
 	OriginalName string    `json:"original_name"`
 }
 
+type revokedEvent struct {
+	FileID uuid.UUID `json:"file_id"`
+}
+
 func (s *Service) Get(ctx context.Context, actor contract.Actor, id uuid.UUID) (Info, error) {
 	f, err := s.loadAccessible(ctx, actor, id)
 	if err != nil {
@@ -136,6 +141,7 @@ func (s *Service) Revoke(ctx context.Context, actor contract.Actor, id uuid.UUID
 	if err != nil {
 		return err
 	}
+	var changed bool
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		n, err := s.q.WithTx(tx).RevokeFile(ctx, f.ID)
 		if err != nil {
@@ -144,6 +150,7 @@ func (s *Service) Revoke(ctx context.Context, actor contract.Actor, id uuid.UUID
 		if n == 0 {
 			return nil
 		}
+		changed = true
 		if err := s.deps.Auditor.LogTx(ctx, tx, &actor.ID, ActionFileRevoked, "file", f.ID.String(), nil); err != nil {
 			return fmt.Errorf("audit: %w", err)
 		}
@@ -152,7 +159,23 @@ func (s *Service) Revoke(ctx context.Context, actor contract.Actor, id uuid.UUID
 	if err != nil {
 		return fmt.Errorf("revoke file: %w", err)
 	}
+	if changed {
+		s.announceRevoked(ctx, f)
+	}
 	return nil
+}
+
+func (s *Service) announceRevoked(ctx context.Context, f store.File) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), announceTimeout)
+	defer cancel()
+	userIDs, err := s.q.ListFileAudience(ctx, store.ListFileAudienceParams{FileID: f.ID, OwnerID: f.OwnerID})
+	if err != nil {
+		slog.ErrorContext(ctx, "announce file revocation", "file_id", f.ID, "error", err)
+		return
+	}
+	if len(userIDs) > 0 {
+		s.deps.Publisher.ToUsers(ctx, userIDs, EventFileRevoked, revokedEvent{FileID: f.ID})
+	}
 }
 
 func (s *Service) RevokeRecipient(ctx context.Context, actor contract.Actor, id, userID uuid.UUID) error {
@@ -167,6 +190,7 @@ func (s *Service) RevokeRecipient(ctx context.Context, actor contract.Actor, id,
 	if err != nil {
 		return fmt.Errorf("get file recipient: %w", err)
 	}
+	var changed bool
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		n, err := s.q.WithTx(tx).RevokeFileRecipient(ctx, store.RevokeFileRecipientParams{FileID: f.ID, UserID: userID})
 		if err != nil {
@@ -175,6 +199,7 @@ func (s *Service) RevokeRecipient(ctx context.Context, actor contract.Actor, id,
 		if n == 0 {
 			return nil
 		}
+		changed = true
 		detail := map[string]string{"user_id": userID.String()}
 		if err := s.deps.Auditor.LogTx(ctx, tx, &actor.ID, ActionFileRecipientRevoked, "file", f.ID.String(), detail); err != nil {
 			return fmt.Errorf("audit: %w", err)
@@ -183,6 +208,9 @@ func (s *Service) RevokeRecipient(ctx context.Context, actor contract.Actor, id,
 	})
 	if err != nil {
 		return fmt.Errorf("revoke file recipient: %w", err)
+	}
+	if changed {
+		s.deps.Publisher.ToUsers(context.WithoutCancel(ctx), []uuid.UUID{userID}, EventFileRevoked, revokedEvent{FileID: f.ID})
 	}
 	return nil
 }

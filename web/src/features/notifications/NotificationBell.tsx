@@ -21,7 +21,9 @@ export function notificationText(
     case 'mention':
       return `${nameOf(notification.payload.sender_id)} menyebut Anda di ${conversationName(notification.payload.conversation_id)}`
     case 'file.received':
-      return `${nameOf(notification.payload.sender_id)} mengirim file ${notification.payload.original_name}`
+      return 'revoked' in notification.payload
+        ? `${nameOf(notification.payload.sender_id)} mengirim file. File ini telah dicabut.`
+        : `${nameOf(notification.payload.sender_id)} mengirim file ${notification.payload.original_name}`
     case 'task.assigned':
       return 'Anda mendapat tugas baru'
     case 'task.updated':
@@ -74,14 +76,19 @@ export function NotificationBell() {
     if (notification.read_at === null) {
       markRead.mutate([notification.id])
     }
+    if (notification.type === 'file.received') {
+      if ('revoked' in notification.payload) {
+        return
+      }
+      setOpen(false)
+      openFile(notification.payload.file_id)
+      return
+    }
     setOpen(false)
     switch (notification.type) {
       case 'mention':
         setView('chat')
         setActiveConversation(notification.payload.conversation_id)
-        return
-      case 'file.received':
-        openFile(notification.payload.file_id)
         return
       case 'task.assigned':
       case 'task.updated':

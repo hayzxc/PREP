@@ -45,7 +45,7 @@ func TestWebSocket_NonUpgradeAndCrossSiteRejectedWithoutPresence(t *testing.T) {
 	}, "presence from a rejected websocket request")
 }
 
-func requireFiles(t *testing.T, label string, raw []byte, want []uuid.UUID, withdrawn uuid.UUID) {
+func requireFiles(t *testing.T, label string, raw []byte, want, hidden []uuid.UUID, withdrawn uuid.UUID) {
 	t.Helper()
 	var msg struct {
 		Files []map[string]any `json:"files"`
@@ -85,9 +85,54 @@ func requireFiles(t *testing.T, label string, raw []byte, want []uuid.UUID, with
 	if !sameSet(ids, want) {
 		t.Fatalf("%s has files %v, want %v", label, ids, want)
 	}
-	if !slices.Contains(want, withdrawn) && bytes.Contains(raw, []byte(withdrawn.String())) {
-		t.Fatalf("%s leaked the withdrawn file: %s", label, raw)
+	for _, id := range hidden {
+		if bytes.Contains(raw, []byte(id.String())) {
+			t.Fatalf("%s leaked hidden file %s: %s", label, id, raw)
+		}
 	}
+	requireRevokedFiles(t, label, raw, len(hidden))
+}
+
+func requireRevokedFiles(t *testing.T, label string, raw []byte, want int) {
+	t.Helper()
+	var msg struct {
+		RevokedFiles *int `json:"revoked_files"`
+	}
+	if err := json.Unmarshal(raw, &msg); err != nil {
+		t.Fatalf("%s: decode message: %v", label, err)
+	}
+	if msg.RevokedFiles == nil {
+		t.Fatalf("%s: revoked_files is missing: %s", label, raw)
+	}
+	if *msg.RevokedFiles != want {
+		t.Fatalf("%s: revoked_files = %d, want %d", label, *msg.RevokedFiles, want)
+	}
+}
+
+func TestMessage_RevokedFilesIsZeroWithoutFiles(t *testing.T) {
+	e := setup(t)
+	div := e.division(t, "Operasional")
+	a := e.user(t, contract.RoleStaff, &div)
+	b := e.user(t, contract.RoleStaff, &div)
+	conv := e.dm(t, a, b)
+	bConn := e.connect(t, b)
+	path := "/conversations/" + conv.ID.String() + "/messages"
+
+	sent := e.do(t, a, http.MethodPost, path, map[string]any{"client_msg_id": uuid.New(), "body": "halo"})
+	apitest.RequireStatus(t, sent, http.StatusCreated)
+	requireRevokedFiles(t, "send response", sent.Body.Bytes(), 0)
+	id := apitest.Decode[chat.Message](t, sent).ID
+	requireRevokedFiles(t, "message.new", bConn.next(t, messageNew(id)).Data, 0)
+
+	rec := e.do(t, b, http.MethodGet, path, nil)
+	apitest.RequireStatus(t, rec, http.StatusOK)
+	page := apitest.Decode[struct {
+		Items []json.RawMessage `json:"items"`
+	}](t, rec)
+	if len(page.Items) != 1 {
+		t.Fatalf("history has %d messages, want 1", len(page.Items))
+	}
+	requireRevokedFiles(t, "history", page.Items[0], 0)
 }
 
 func TestHistory_HidesFilesRevokedForReader(t *testing.T) {
@@ -152,10 +197,11 @@ func TestHistory_HidesFilesRevokedForReader(t *testing.T) {
 		reader contract.Actor
 		conn   *wsClient
 		want   []uuid.UUID
+		hidden []uuid.UUID
 	}{
-		{owner, ownerConn, []uuid.UUID{direct, shared, withdrawn}},
-		{revoked, revokedConn, []uuid.UUID{shared}},
-		{kept, keptConn, []uuid.UUID{direct, shared}},
+		{owner, ownerConn, []uuid.UUID{direct, shared, withdrawn}, nil},
+		{revoked, revokedConn, []uuid.UUID{shared}, []uuid.UUID{direct, withdrawn}},
+		{kept, keptConn, []uuid.UUID{direct, shared}, []uuid.UUID{withdrawn}},
 	}
 	path := "/conversations/" + channel.String() + "/messages"
 	for _, tc := range cases {
@@ -168,15 +214,15 @@ func TestHistory_HidesFilesRevokedForReader(t *testing.T) {
 			if len(page.Items) != 1 {
 				t.Fatalf("history%s for %s has %d messages", query, tc.reader.ID, len(page.Items))
 			}
-			requireFiles(t, "history"+query+" for "+tc.reader.ID.String(), page.Items[0], tc.want, withdrawn)
+			requireFiles(t, "history"+query+" for "+tc.reader.ID.String(), page.Items[0], tc.want, tc.hidden, withdrawn)
 		}
 		live := tc.conn.next(t, messageNew(id))
-		requireFiles(t, "message.new for "+tc.reader.ID.String(), live.Data, tc.want, withdrawn)
+		requireFiles(t, "message.new for "+tc.reader.ID.String(), live.Data, tc.want, tc.hidden, withdrawn)
 	}
 
 	resent := e.do(t, owner, http.MethodPost, path, map[string]any{"client_msg_id": clientID, "body": "lampiran"})
 	apitest.RequireStatus(t, resent, http.StatusOK)
-	requireFiles(t, "resend response", resent.Body.Bytes(), cases[0].want, withdrawn)
+	requireFiles(t, "resend response", resent.Body.Bytes(), cases[0].want, nil, withdrawn)
 }
 
 func TestWebSocket_ClosedWhenSessionEndsWithoutDisconnect(t *testing.T) {

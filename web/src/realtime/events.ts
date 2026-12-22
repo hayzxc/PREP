@@ -72,6 +72,11 @@ export function handleServerEvent(event: ServerEvent, client: QueryClient, selfI
         `file-${event.data.file_id}`,
       )
       return
+    case 'file.revoked':
+      chat.loseFile(event.data.file_id, selfId)
+      invalidate(client, queryKeys.notifications)
+      invalidate(client, queryKeys.file(event.data.file_id))
+      return
     case 'task.assigned':
       invalidate(client, queryKeys.tasks)
       invalidate(client, queryKeys.notifications)

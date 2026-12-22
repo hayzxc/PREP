@@ -18,7 +18,7 @@ import { toastError, toastInfo } from '@/stores/toast'
 import { bodyToPlainText } from './mention'
 import { MessageBody } from './MessageBody'
 import { MessageBubble } from './MessageBubble'
-import type { PendingMessage } from './messages'
+import { messagePreview, REVOKED_FILE_TEXT, revokedFileCount, type PendingMessage } from './messages'
 
 async function copyText(text: string): Promise<void> {
   try {
@@ -73,7 +73,7 @@ export function MessageItem({ message, continued, replied, selfId, avatarId, nam
               <div className="my-1 rounded-md border-l-4 border-sky-500 bg-foreground/5 px-2 py-1 text-xs text-foreground/70">
                 {replied ? (
                   <>
-                    <span className="font-medium">{nameOf(replied.sender_id)}</span>: {bodyToPlainText(replied.body, nameOf).slice(0, 120)}
+                    <span className="font-medium">{nameOf(replied.sender_id)}</span>: {messagePreview(replied, nameOf)}
                   </>
                 ) : (
                   'Membalas pesan sebelumnya'
@@ -81,9 +81,6 @@ export function MessageItem({ message, continued, replied, selfId, avatarId, nam
               </div>
             ) : null}
             {message.body !== '' ? <MessageBody body={message.body} nameOf={nameOf} selfId={selfId} /> : null}
-            {message.body === '' && message.files.length === 0 ? (
-              <p className="text-sm text-foreground/65 italic">File tidak lagi tersedia.</p>
-            ) : null}
             {message.files.length > 0 ? (
               <div className="mt-1 flex flex-col gap-1">
                 {message.files.map((file) => (
@@ -91,6 +88,11 @@ export function MessageItem({ message, continued, replied, selfId, avatarId, nam
                 ))}
               </div>
             ) : null}
+            {Array.from({ length: revokedFileCount(message) }, (_, index) => (
+              <p key={index} className="text-sm text-foreground/65 italic">
+                {REVOKED_FILE_TEXT}
+              </p>
+            ))}
           </MessageBubble>
           <Button
             size="icon-xs"

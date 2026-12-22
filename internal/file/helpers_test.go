@@ -156,9 +156,13 @@ type spyPublisher struct {
 	contract.StubPublisher
 	mu     sync.Mutex
 	events []event
+	onSend func()
 }
 
 func (p *spyPublisher) ToUsers(_ context.Context, userIDs []uuid.UUID, eventType string, data any) {
+	if p.onSend != nil {
+		p.onSend()
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.events = append(p.events, event{userIDs: userIDs, kind: eventType, data: data})
@@ -219,6 +223,7 @@ func (n *spyNotifier) nonTxCalls() int {
 type spyAuditor struct {
 	inner *audit.Service
 	fail  atomic.Bool
+	onLog func(context.Context, pgx.Tx) error
 }
 
 func (a *spyAuditor) Log(context.Context, *uuid.UUID, string, string, string, any) error {
@@ -228,6 +233,11 @@ func (a *spyAuditor) Log(context.Context, *uuid.UUID, string, string, string, an
 func (a *spyAuditor) LogTx(ctx context.Context, tx pgx.Tx, actorID *uuid.UUID, action, targetType, targetID string, detail any) error {
 	if a.fail.Load() {
 		return errors.New("audit failed")
+	}
+	if a.onLog != nil {
+		if err := a.onLog(ctx, tx); err != nil {
+			return err
+		}
 	}
 	return a.inner.LogTx(ctx, tx, actorID, action, targetType, targetID, detail)
 }
@@ -533,4 +543,10 @@ func (s *spyStorage) setBeforePut(hook func()) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.beforePut = hook
+}
+
+func (p *spyPublisher) reset() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.events = nil
 }

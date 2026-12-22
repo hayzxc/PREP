@@ -115,6 +115,50 @@ func (q *Queries) ListNotifications(ctx context.Context, arg ListNotificationsPa
 	return items, nil
 }
 
+const listRevokedFiles = `-- name: ListRevokedFiles :many
+select f.id, f.owner_id
+from files f
+where f.id = any($1::uuid[])
+  and (
+    f.revoked_at is not null
+    or exists (
+      select 1
+      from file_recipients fr
+      where fr.file_id = f.id and fr.user_id = $2 and fr.revoked_at is not null
+    )
+  )
+`
+
+type ListRevokedFilesParams struct {
+	FileIds []uuid.UUID
+	UserID  uuid.UUID
+}
+
+type ListRevokedFilesRow struct {
+	ID      uuid.UUID
+	OwnerID uuid.UUID
+}
+
+func (q *Queries) ListRevokedFiles(ctx context.Context, arg ListRevokedFilesParams) ([]ListRevokedFilesRow, error) {
+	rows, err := q.db.Query(ctx, listRevokedFiles, arg.FileIds, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListRevokedFilesRow
+	for rows.Next() {
+		var i ListRevokedFilesRow
+		if err := rows.Scan(&i.ID, &i.OwnerID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const markNotificationsRead = `-- name: MarkNotificationsRead :execrows
 update notifications
 set read_at = now()

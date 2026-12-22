@@ -44,7 +44,7 @@ Tipe file tidak diblokir di MVP. Tipe hasil deteksi disimpan di `mime_type`. Per
 
 - [ ] FILE-01: Kirim ke tiga user membuat satu objek file dan tiga pesan DM.
 - [ ] FILE-02: User di luar penerima tidak bisa mengunduh meski tahu ID file.
-- [ ] FILE-03: Setelah akses dicabut, penerima tidak bisa mengunduh.
+- [ ] FILE-03: Setelah akses dicabut, penerima tidak bisa mengunduh dan melihat tulisan "File ini telah dicabut" tanpa nama filenya.
 - [ ] FILE-04: File di atas batas ditolak dengan 413.
 - [ ] FILE-05: File uji EICAR ditolak dengan 422.
 - [ ] FILE-06: Pengirim bisa melihat siapa yang sudah mengunduh.
