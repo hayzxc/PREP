@@ -181,3 +181,22 @@ func TestRecordDivisionChange_UsesOfficeDateAndCurrentJobTitle(t *testing.T) {
 		t.Fatal("mutation was not recorded with the office date and current job title")
 	}
 }
+
+func TestHRIS01_AdminAndHRChangeEmployeeData(t *testing.T) {
+	e := setup(t)
+	path := "/hris/employees/" + e.staffOps.ID.String()
+	for i, actor := range []contract.Actor{e.admin, e.hr} {
+		salary := int64(5_000_000 + i)
+		rec := e.do(t, actor, http.MethodPatch, path, map[string]any{"base_salary": salary})
+		apitest.RequireStatus(t, rec, http.StatusOK)
+		if got := apitest.Decode[hris.Employee](t, rec).BaseSalary; got == nil || *got != salary {
+			t.Fatalf("%s: base_salary = %v, want %d", actor.Role, got, salary)
+		}
+	}
+	for _, actor := range []contract.Actor{e.headOps, e.staffOps} {
+		apitest.RequireError(t, e.do(t, actor, http.MethodPatch, path, map[string]any{"base_salary": 9_000_000}), http.StatusForbidden, "forbidden")
+	}
+	if n := testdb.Count(t, e.pool, "select count(*) from employee_profiles where user_id = $1 and base_salary = 5000001", e.staffOps.ID); n != 1 {
+		t.Fatal("rejected request changed the salary")
+	}
+}
