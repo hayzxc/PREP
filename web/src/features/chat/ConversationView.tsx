@@ -172,10 +172,10 @@ export function ConversationView({ conversation, me, byId, nameOf }: Conversatio
     const sameSession = trackSession(client)
     uploadFile({ target, file, body, clientMsgId: clientMsgIds.idFor({ target, file, body }) })
       .then(async () => {
+        clientMsgIds.clear()
         if (sameSession()) {
           await refreshConversation(conversationId, me.id)
         }
-        clientMsgIds.clear()
       })
       .catch((error: unknown) => {
         if (sameSession()) {

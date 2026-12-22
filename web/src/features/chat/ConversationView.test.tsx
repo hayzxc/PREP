@@ -28,16 +28,18 @@ const conversation: Conversation = {
 
 let uploads: ApiRequest[]
 let answerUpload: () => Promise<ApiResponse>
+let answerMessages: () => Promise<ApiResponse>
 
 beforeEach(() => {
   vi.stubGlobal('ResizeObserver', SilentResizeObserver)
   uploads = []
+  answerMessages = () => Promise.resolve({ status: 200, body: { items: [], next_before: null } })
   setTransportForTest((req) => {
     if (req.path === '/files') {
       uploads.push(req)
       return answerUpload()
     }
-    return Promise.resolve({ status: 200, body: { items: [], next_before: null } })
+    return answerMessages()
   })
 })
 
@@ -104,5 +106,19 @@ describe('lampiran di percakapan', () => {
     fail(new Error('putus'))
     await attachReady()
     expect(useToastStore.getState().toasts).toEqual([])
+  })
+
+  it('kiriman baru memakai client_msg_id baru walau pemuatan pesan gagal setelah unggah berhasil', async () => {
+    const { attach } = show()
+    const file = new File(['isi'], 'laporan.pdf')
+    answerUpload = () => Promise.resolve({ status: 201, body: makeUploadResult() })
+    answerMessages = () => Promise.reject(new Error('putus'))
+    await attach(file)
+    await attachReady()
+    await attach(file)
+    await attachReady()
+    const [first, second] = sentIds()
+    expect(uploads).toHaveLength(2)
+    expect(second).not.toBe(first)
   })
 })
