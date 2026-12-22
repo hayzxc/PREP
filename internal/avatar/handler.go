@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -98,6 +99,23 @@ func closeBody(ctx context.Context, body io.Closer) {
 	}
 }
 
+func setCacheHeaders(w http.ResponseWriter, etag string) {
+	w.Header().Set("Cache-Control", "private, no-cache")
+	w.Header().Set("ETag", etag)
+}
+
+func matchesETag(ifNoneMatch []string, etag string) bool {
+	for _, value := range ifNoneMatch {
+		for candidate := range strings.SplitSeq(value, ",") {
+			candidate = strings.TrimSpace(candidate)
+			if candidate == "*" || strings.TrimPrefix(candidate, "W/") == etag {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (h *Handler) show(w http.ResponseWriter, r *http.Request) {
 	if _, ok := platform.ActorFrom(r.Context()); !ok {
 		platform.WriteError(w, r, platform.ErrUnauthenticated)
@@ -108,14 +126,25 @@ func (h *Handler) show(w http.ResponseWriter, r *http.Request) {
 		platform.WriteError(w, r, platform.ErrNotFound)
 		return
 	}
-	body, err := h.svc.Open(r.Context(), userID)
+	id, err := h.svc.CurrentID(r.Context(), userID)
+	if err != nil {
+		platform.WriteError(w, r, err)
+		return
+	}
+	etag := `"` + id.String() + `"`
+	if matchesETag(r.Header.Values("If-None-Match"), etag) {
+		setCacheHeaders(w, etag)
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	body, err := h.svc.Open(r.Context(), id)
 	if err != nil {
 		platform.WriteError(w, r, err)
 		return
 	}
 	defer closeBody(r.Context(), body)
+	setCacheHeaders(w, etag)
 	w.Header().Set("Content-Type", contentType)
-	w.Header().Set("Cache-Control", "private, max-age=3600")
 	if _, err := io.Copy(w, body); err != nil {
 		slog.WarnContext(r.Context(), "send avatar", "error", err)
 	}

@@ -43,7 +43,7 @@ Endpoint daftar mengembalikan `{ "items": [ ... ] }`. Endpoint dengan `before` m
 | `GET /me` | | Profil sendiri, termasuk `avatar_id` |
 | `POST /me/avatar` | multipart `file` (JPG atau PNG, maks 2 MB) | Ganti foto profil. Menjawab `avatar_id` |
 | `DELETE /me/avatar` | | Hapus foto profil |
-| `GET /users/{id}/avatar` | | Foto profil (JPEG). 404 jika tidak ada |
+| `GET /users/{id}/avatar` | | Foto profil (JPEG). `Cache-Control: private, no-cache` dengan `ETag` dari `avatar_id`; 304 jika `If-None-Match` cocok. 404 jika tidak ada |
 | `GET /users` | `division_id?` | Direktori: `id`, `name`, `role`, `division_id`, `is_active`, `avatar_id`; admin juga mendapat `email`, `created_at` |
 | `POST /users` | `name`, `email`, `password`, `role`, `division_id` | Buat akun |
 | `PATCH /users/{id}` | `name?`, `role?`, `division_id?`, `is_active?` | Ubah akun |
