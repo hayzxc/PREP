@@ -1,7 +1,10 @@
-import { screen, waitFor } from '@testing-library/react'
+import { QueryClientProvider } from '@tanstack/react-query'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { setTransportForTest } from '@/api/client'
+import { setTransportForTest, type ApiResponse } from '@/api/client'
+import { createAppQueryClient, queryKeys } from '@/api/queries'
+import { useToastStore } from '@/stores/toast'
 import { makeProfile, renderWithApi } from '@/test/app'
 import { ids } from '@/test/fixtures'
 import { preparePhoto } from './photo'
@@ -15,6 +18,7 @@ beforeEach(() => {
 
 afterEach(() => {
   setTransportForTest(null)
+  useToastStore.getState().clear()
 })
 
 describe('foto profil', () => {
@@ -35,6 +39,41 @@ describe('foto profil', () => {
     await waitFor(() => {
       expect(requests.map((req) => `${req.method} ${req.path}`)).toContain('DELETE /me/avatar')
     })
+  })
+
+  it.each(['unggah', 'hapus'])('hasil %s foto sesi lama tidak mengubah profil pengguna berikutnya', async (action) => {
+    const answers: ((response: ApiResponse) => void)[] = []
+    setTransportForTest(
+      () =>
+        new Promise((resolve) => {
+          answers.push(resolve)
+        }),
+    )
+    const first = makeProfile('staff', { avatar_id: ids.file })
+    const next = makeProfile('staff', { id: ids.other, name: 'Budi', avatar_id: ids.task })
+    const client = createAppQueryClient()
+    client.setQueryData(queryKeys.me, first)
+    const view = render(
+      <QueryClientProvider client={client}>
+        <PhotoCard me={first} />
+      </QueryClientProvider>,
+    )
+    if (action === 'unggah') {
+      await userEvent.upload(screen.getByLabelText('Pilih foto profil'), new File(['asli'], 'saya.png', { type: 'image/png' }))
+    } else {
+      await userEvent.click(screen.getByRole('button', { name: 'Hapus foto' }))
+    }
+    await waitFor(() => {
+      expect(answers).toHaveLength(1)
+    })
+    view.unmount()
+    client.setQueryData(queryKeys.me, next)
+    answers[0]?.({ status: 200, body: { avatar_id: ids.file } })
+    await waitFor(() => {
+      expect(client.isMutating()).toBe(0)
+    })
+    expect(client.getQueryData(queryKeys.me)).toEqual(next)
+    expect(useToastStore.getState().toasts).toEqual([])
   })
 
   it('berkas selain JPG dan PNG ditolak sebelum diunggah', async () => {

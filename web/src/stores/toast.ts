@@ -10,6 +10,7 @@ interface ToastState {
   toasts: Toast[]
   push: (tone: Toast['tone'], text: string) => void
   dismiss: (id: number) => void
+  clear: () => void
 }
 
 let nextId = 1
@@ -25,6 +26,9 @@ export const useToastStore = create<ToastState>()((set) => ({
   },
   dismiss: (id) => {
     set((state) => ({ toasts: state.toasts.filter((toast) => toast.id !== id) }))
+  },
+  clear: () => {
+    set({ toasts: [] })
   },
 }))
 

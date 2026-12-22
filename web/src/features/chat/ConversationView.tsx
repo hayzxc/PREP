@@ -5,6 +5,8 @@ import { describeError } from '@/api/errors'
 import { markConversationRead, uploadFile, type UploadTarget } from '@/api/endpoints'
 import type { Conversation, Message, Profile, User } from '@/api/schemas'
 import { Button } from '@/components/ui/button'
+import { createClientMsgIds } from '@/features/files/clientMsgId'
+import { trackSession } from '@/features/shell/session'
 import { sendTyping } from '@/realtime/useRealtime'
 import { conversationMessages, useChatStore } from '@/stores/chat'
 import { toastError } from '@/stores/toast'
@@ -63,6 +65,7 @@ export function ConversationView({ conversation, me, byId, nameOf }: Conversatio
   const [uploading, setUploading] = useState<string | null>(null)
   const [membersOpen, setMembersOpen] = useState(false)
   const [filesOpen, setFilesOpen] = useState(false)
+  const [clientMsgIds] = useState(createClientMsgIds)
   const visible = usePageVisible()
   const scrollRef = useRef<HTMLDivElement>(null)
   const stickToBottom = useRef(true)
@@ -166,10 +169,18 @@ export function ConversationView({ conversation, me, byId, nameOf }: Conversatio
     }
     setUploading(file.name)
     stickToBottom.current = true
-    uploadFile({ target, file, body, clientMsgId: crypto.randomUUID() })
-      .then(() => refreshConversation(conversationId, me.id))
+    const sameSession = trackSession(client)
+    uploadFile({ target, file, body, clientMsgId: clientMsgIds.idFor({ target, file, body }) })
+      .then(async () => {
+        if (sameSession()) {
+          await refreshConversation(conversationId, me.id)
+        }
+        clientMsgIds.clear()
+      })
       .catch((error: unknown) => {
-        toastError(describeError(error))
+        if (sameSession()) {
+          toastError(describeError(error))
+        }
       })
       .finally(() => {
         setUploading(null)

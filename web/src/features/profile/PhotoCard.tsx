@@ -7,6 +7,7 @@ import { InlineError } from '@/components/ErrorNotice'
 import { UserAvatar } from '@/components/UserAvatar'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { trackSession, type SessionCheck } from '@/features/shell/session'
 import { roleLabels } from '@/lib/format'
 import { toastInfo } from '@/stores/toast'
 import { PhotoError, preparePhoto } from './photo'
@@ -15,7 +16,10 @@ export function PhotoCard({ me }: { me: Profile }) {
   const client = useQueryClient()
   const input = useRef<HTMLInputElement>(null)
 
-  function saved(avatarId: string | null, message: string) {
+  function saved(avatarId: string | null, message: string, sameSession: SessionCheck) {
+    if (!sameSession()) {
+      return
+    }
     client.setQueryData<Profile | null>(queryKeys.me, (current) => (current ? { ...current, avatar_id: avatarId } : current))
     void client.invalidateQueries({ queryKey: queryKeys.users })
     toastInfo(message)
@@ -25,18 +29,20 @@ export function PhotoCard({ me }: { me: Profile }) {
     mutationFn: async (file: File) => uploadAvatar(await preparePhoto(file)),
     onMutate: () => {
       remove.reset()
+      return trackSession(client)
     },
-    onSuccess: (result) => {
-      saved(result.avatar_id, 'Foto profil diperbarui.')
+    onSuccess: (result, _file, sameSession) => {
+      saved(result.avatar_id, 'Foto profil diperbarui.', sameSession)
     },
   })
   const remove = useMutation({
     mutationFn: removeAvatar,
     onMutate: () => {
       upload.reset()
+      return trackSession(client)
     },
-    onSuccess: () => {
-      saved(null, 'Foto profil dihapus.')
+    onSuccess: (_result, _input, sameSession) => {
+      saved(null, 'Foto profil dihapus.', sameSession)
     },
   })
   const busy = upload.isPending || remove.isPending

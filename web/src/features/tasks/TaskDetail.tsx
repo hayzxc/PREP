@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 import { Textarea } from '@/components/ui/textarea'
 import { FileChip } from '@/features/files/FileChip'
+import { trackSession } from '@/features/shell/session'
 import { formatDateTime, priorityLabels, statusLabels } from '@/lib/format'
 import { toastError } from '@/stores/toast'
 import { StatusActions } from './StatusActions'
@@ -93,10 +94,13 @@ export function TaskDetail({ taskId, me, nameOf }: TaskDetailProps) {
 
   function attach(file: File) {
     setUploading(true)
+    const sameSession = trackSession(client)
     uploadFile({ target: { kind: 'task', taskId }, file, body: '', clientMsgId: crypto.randomUUID() })
       .then(() => client.invalidateQueries({ queryKey: queryKeys.task(taskId) }))
       .catch((error: unknown) => {
-        toastError(describeError(error))
+        if (sameSession()) {
+          toastError(describeError(error))
+        }
       })
       .finally(() => {
         setUploading(false)

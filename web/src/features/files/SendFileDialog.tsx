@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type SubmitEvent } from 'react'
-import { uploadFile } from '@/api/endpoints'
+import { uploadFile, type UploadInput } from '@/api/endpoints'
 import { describeError } from '@/api/errors'
 import { queryKeys } from '@/api/queries'
 import type { Profile, User } from '@/api/schemas'
@@ -12,8 +12,10 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { catchUpLoaded } from '@/features/chat/sync'
+import { trackSession } from '@/features/shell/session'
 import { formatBytes } from '@/lib/format'
 import { toastError, toastInfo } from '@/stores/toast'
+import { createClientMsgIds } from './clientMsgId'
 
 interface SendFileDialogProps {
   me: Profile
@@ -27,6 +29,7 @@ export function SendFileDialog({ me, users, onClose }: SendFileDialogProps) {
   const [body, setBody] = useState('')
   const [file, setFile] = useState<File | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
+  const [clientMsgIds] = useState(createClientMsgIds)
   const recipients = users.filter((user) => user.is_active && user.id !== me.id)
 
   const mounted = useRef(false)
@@ -38,18 +41,21 @@ export function SendFileDialog({ me, users, onClose }: SendFileDialogProps) {
   }, [])
 
   const mutation = useMutation({
-    mutationFn: (input: { file: File; userIds: string[] }) =>
-      uploadFile({ target: { kind: 'users', userIds: input.userIds }, file: input.file, body, clientMsgId: crypto.randomUUID() }),
-    onSuccess: (result, input) => {
-      toastInfo(`${result.file.original_name} terkirim ke ${String(input.userIds.length)} orang.`)
+    mutationFn: ({ input }: { input: UploadInput; recipientCount: number }) => uploadFile(input),
+    onMutate: () => trackSession(client),
+    onSuccess: (result, { recipientCount }, sameSession) => {
+      if (!sameSession()) {
+        return
+      }
+      toastInfo(`${result.file.original_name} terkirim ke ${String(recipientCount)} orang.`)
       void client.invalidateQueries({ queryKey: queryKeys.conversations })
       void catchUpLoaded(me.id)
       if (mounted.current) {
         onClose()
       }
     },
-    onError: (error) => {
-      if (!mounted.current) {
+    onError: (error, _variables, sameSession) => {
+      if (!mounted.current && sameSession?.() === true) {
         toastError(describeError(error))
       }
     },
@@ -66,7 +72,8 @@ export function SendFileDialog({ me, users, onClose }: SendFileDialogProps) {
       return
     }
     setFormError(null)
-    mutation.mutate({ file, userIds: recipientIds })
+    const content = { target: { kind: 'users' as const, userIds: recipientIds }, file, body }
+    mutation.mutate({ input: { ...content, clientMsgId: clientMsgIds.idFor(content) }, recipientCount: recipientIds.length })
   }
 
   return (
