@@ -81,7 +81,7 @@ func setup(t *testing.T) *env {
 	if err != nil {
 		t.Fatalf("load location: %v", err)
 	}
-	svc, err := hris.NewService(pool, e.channels, approvalSvc, auditSvc, office)
+	svc, err := hris.NewService(pool, e.channels, approvalSvc, approvalSvc, auditSvc, office)
 	if err != nil {
 		t.Fatalf("new service: %v", err)
 	}

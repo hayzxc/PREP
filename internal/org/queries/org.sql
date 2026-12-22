@@ -33,7 +33,7 @@ order by name, id;
 select id, name, email, role, division_id, is_active, created_at, avatar_id
 from users
 where id = $1
-for update;
+for no key update;
 
 -- name: CreateUser :one
 insert into users (id, division_id, name, email, password_hash, role)
@@ -59,7 +59,7 @@ select id
 from users
 where role = 'admin' and is_active
 order by id
-for update;
+for no key update;
 
 -- name: LockActor :exec
 select 1 from users where id = $1 for key share;

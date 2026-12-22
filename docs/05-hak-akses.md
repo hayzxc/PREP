@@ -16,7 +16,7 @@ Default: tolak. Akses hanya diberikan oleh aturan di file ini.
 | Lihat tugas | Semua divisi | Tidak | Semua di divisinya | Yang ditugaskan kepadanya |
 | Ubah status tugas | `done`, revisi, `cancelled` | Tidak | `done`, revisi, `cancelled` | `in_progress`, `review` |
 | Buat pengajuan, termasuk cuti dan izin | Tidak | Ya, memilih penyetuju* | Ya, diputuskan admin | Ya, memilih penyetuju* |
-| Putuskan pengajuan | Dari kepala divisi, atau jika dipilih pengaju | Tidak | Jika dipilih pengaju | Tidak |
+| Putuskan pengajuan | Dari kepala divisi, jika dipilih pengaju, atau jika dialihkan | Tidak | Jika dipilih pengaju, atau jika dialihkan ke divisinya | Tidak |
 | Lihat pengajuan | Jika pengaju atau penyetuju | Jika pengaju | Jika pengaju atau penyetuju | Jika pengaju |
 | Lihat semua cuti dan izin | Ya | Ya | Tidak | Tidak |
 | Lihat data karyawan | Semua, termasuk gaji | Semua, termasuk gaji | Divisinya, tanpa gaji, rekening, dan email | Miliknya sendiri |
@@ -44,6 +44,7 @@ boleh_unduh(user, file) =
 ## Aturan tambahan
 
 - Pengajuan hanya terlihat oleh pengaju dan penyetujunya. Orang lain mendapat 404, termasuk admin yang bukan penyetuju. Tidak ada yang bisa memutuskan pengajuannya sendiri. Hanya pengaju yang bisa membatalkan. Orang yang sudah memutuskan tetap bisa melihat pengajuan itu meski perannya berubah. Lihat [13-persetujuan.md](13-persetujuan.md).
+- Kepala divisi yang pindah divisi, diturunkan perannya, atau dinonaktifkan tidak bisa lagi memutuskan cuti dan izin divisi lamanya. Pengajuan yang masih menunggu dialihkan ke kepala divisi itu (termasuk yang diangkat kemudian) atau admin. Pengajuan umum tidak dialihkan.
 - Admin dan HR melihat data cuti dan izin semua orang dari HRIS, tetapi pengajuan umum orang lain tetap tertutup. Lihat [14-hris.md](14-hris.md).
 - Membuka semua modul untuk admin tidak membuka DM dan file pribadi. Lampiran tugas bisa dibuka admin karena admin melihat tugasnya.
 - User nonaktif tidak bisa login, termasuk saat dinonaktifkan ketika login sedang diproses. Semua sesinya dicabut dan WebSocket-nya diputus.
@@ -74,4 +75,5 @@ boleh_unduh(user, file) =
 - Bukan penerima mendapat 404 saat mengunduh.
 - Admin mendapat 404 saat membuka DM orang lain.
 - Kepala tidak melihat gaji karyawan dan tidak bisa membuka penggajian.
+- Kepala yang pindah divisi mendapat 404 untuk cuti dan izin divisi lamanya yang masih menunggu.
 - Staff tidak bisa melihat data karyawan, absensi, atau cuti orang lain.

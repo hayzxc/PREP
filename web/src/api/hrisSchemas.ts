@@ -90,6 +90,7 @@ export const leaveRequestSchema = z.object({
   division_id: id.nullable(),
   approval_id: id.nullable(),
   approver_id: id.nullable(),
+  approver_division_id: id.nullable(),
   leave_type: leaveTypeSchema,
   start_date: date,
   end_date: date,

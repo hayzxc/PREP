@@ -158,3 +158,31 @@ func TestDecide_WaitsForEveryAdminBeforeLockingRequester(t *testing.T) {
 		t.Fatalf("Decide: %v", err)
 	}
 }
+
+func TestAPPR11_CancelLocksUsersBeforeApproval(t *testing.T) {
+	e := setup(t)
+	a := e.submit(t, e.staff, &e.head)
+	for name, userID := range map[string]any{"admin": e.admin2.ID, "approver": e.head.ID} {
+		tx := e.hold(t, "select 1 from users where id = $1 for update", userID)
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan error, 1)
+		go func() {
+			_, err := e.svc.Cancel(ctx, e.staff, a.ID)
+			done <- err
+		}()
+		e.waitBlocked(t, tx, 1)
+		if _, err := tx.Exec(t.Context(), "select 1 from approvals where id = $1 for update nowait", a.ID); err != nil {
+			t.Errorf("Cancel holds the approval while waiting for the %s: %v", name, err)
+		}
+		cancel()
+		if err := <-done; err == nil {
+			t.Fatalf("Cancel did not wait for the %s", name)
+		}
+		if err := tx.Rollback(t.Context()); err != nil {
+			t.Fatalf("rollback: %v", err)
+		}
+	}
+	if _, err := e.svc.Cancel(t.Context(), e.staff, a.ID); err != nil {
+		t.Fatalf("Cancel: %v", err)
+	}
+}

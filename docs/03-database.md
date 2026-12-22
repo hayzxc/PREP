@@ -332,6 +332,25 @@ left join employee_profiles ep on ep.user_id = u.id
 where pp.id = pi.period_id and pp.status = 'finalized' and u.id = pi.user_id;
 ```
 
+`00007_approval_divisions.sql`:
+
+```sql
+alter table approvals add column approver_division_id uuid references divisions(id);
+create index on approvals (approver_division_id, created_at desc) where approver_id is null;
+
+update approvals a
+set approver_division_id = lr.division_id
+from leave_requests lr
+where a.subject_type = 'leave_request' and a.subject_id = lr.id
+  and a.status = 'pending' and a.approver_id is not null;
+
+update approvals a
+set approver_id = null
+from users u
+where u.id = a.approver_id and a.status = 'pending' and a.approver_division_id is not null
+  and not (u.is_active and (u.role = 'admin' or (u.role = 'head' and u.division_id = a.approver_division_id)));
+```
+
 ## Aturan data
 
 - `conversations.is_default` menandai channel divisi otomatis. Satu divisi punya tepat satu channel otomatis; channel divisi lain adalah channel tambahan.
@@ -341,6 +360,8 @@ where pp.id = pi.period_id and pp.status = 'finalized' and u.id = pi.user_id;
 - `file_recipients` memberi izin untuk kiriman langsung ke user. `file_downloads` hanya catatan.
 - `users.avatar_id` menentukan nama objek foto di penyimpanan (`avatar-<id>`). Nilainya berubah setiap kali foto diganti.
 - `leave_requests` terhubung ke `approvals` lewat `subject_type = 'leave_request'` dan `subject_id`.
+- `approvals.approver_division_id` diisi untuk cuti dan izin yang diajukan staff dan HR: divisi pengaju saat mengajukan. Kosong untuk pengajuan umum dan pengajuan kepala divisi. Jika terisi sedangkan `approver_id` kosong, pengajuan diputuskan admin aktif atau kepala aktif divisi itu. Pengajuan yang dilepas oleh migrasi 7 tidak mendapat riwayat atau notifikasi.
+- Urutan kunci: baris `users` (admin aktif dulu, lalu user lain, masing-masing urut `id`), baru baris `approvals`. Perubahan akun mengunci `users` dengan `for no key update` supaya insert yang merujuk user itu (notifikasi, riwayat, audit) tidak ikut menunggu.
 - Kolom salinan di `payroll_items` (nama sampai rekening) diisi saat finalisasi. `employee_name` kosong berarti salinan belum ada, sehingga data terkini yang dipakai; selain itu kolom kosong berarti datanya memang kosong saat finalisasi.
 - Nominal gaji disimpan dalam rupiah utuh (`bigint`).
 - User tidak dihapus, hanya dinonaktifkan (`is_active = false`).

@@ -15,6 +15,7 @@ const leave: LeaveRequest = {
   division_id: ids.division,
   approval_id: ids.file,
   approver_id: ids.other,
+  approver_division_id: null,
   leave_type: 'annual',
   start_date: '2027-01-30',
   end_date: '2027-02-01',
@@ -97,6 +98,23 @@ describe('halaman Cuti & Izin', () => {
     await waitFor(() => {
       expect(posts(requests).map((req) => req.path)).toEqual([`/approvals/${ids.file}/cancel`])
     })
+  })
+})
+
+describe('penyetuju cuti yang dialihkan', () => {
+  const redirected: LeaveRequest = { ...leave, approver_id: null, approver_division_id: ids.division }
+
+  it('menulis Kepala divisi atau admin selama masih menunggu', async () => {
+    renderWithApi(<LeavePage me={makeProfile('staff')} />, { ...today, 'GET /hris/leaves': { items: [redirected] } })
+    expect(await screen.findByRole('cell', { name: 'Kepala divisi atau admin' })).toBeTruthy()
+  })
+
+  it('menulis nama pemutus setelah diputuskan', async () => {
+    renderWithApi(<LeavePage me={makeProfile('staff')} />, {
+      ...today,
+      'GET /hris/leaves': { items: [{ ...redirected, status: 'approved', reviewed_by: ids.third }] },
+    })
+    expect(await screen.findByRole('cell', { name: 'Citra' })).toBeTruthy()
   })
 })
 

@@ -210,6 +210,7 @@ export const approvalSchema = z.object({
   id,
   requester_id: id,
   approver_id: id.nullable(),
+  approver_division_id: id.nullable(),
   subject_type: z.string(),
   subject_id: id.nullable(),
   title: z.string(),
@@ -237,6 +238,8 @@ export const approvalDetailSchema = approvalSchema.extend({
     }),
   ),
 })
+
+export type ApprovalDetail = z.infer<typeof approvalDetailSchema>
 
 export const mentionPayloadSchema = z.object({
   conversation_id: id,
@@ -274,6 +277,10 @@ export const approvalUpdatedPayloadSchema = z.object({
   status: approvalStatusSchema,
 })
 
+export const approvalNotificationPayloadSchema = approvalUpdatedPayloadSchema.extend({
+  status: approvalStatusSchema.exclude(['pending']),
+})
+
 export const rawNotificationSchema = z.object({
   id,
   type: z.string(),
@@ -293,7 +300,7 @@ export type NotificationContent =
   | { type: 'task.assigned'; payload: z.infer<typeof taskAssignedPayloadSchema> }
   | { type: 'task.updated'; payload: z.infer<typeof taskUpdatedPayloadSchema> }
   | { type: 'approval.requested'; payload: z.infer<typeof approvalRequestedPayloadSchema> }
-  | { type: 'approval.updated'; payload: z.infer<typeof approvalUpdatedPayloadSchema> }
+  | { type: 'approval.updated'; payload: z.infer<typeof approvalNotificationPayloadSchema> }
 
 export type AppNotification = NotificationContent & {
   id: string
@@ -329,7 +336,7 @@ function parseNotificationContent(type: string, payload: unknown): NotificationC
       return parsed.success ? { type, payload: parsed.data } : null
     }
     case 'approval.updated': {
-      const parsed = approvalUpdatedPayloadSchema.safeParse(payload)
+      const parsed = approvalNotificationPayloadSchema.safeParse(payload)
       return parsed.success ? { type, payload: parsed.data } : null
     }
     default:

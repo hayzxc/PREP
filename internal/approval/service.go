@@ -38,6 +38,8 @@ const (
 	maxTitleLength       = 200
 	maxDescriptionLength = 10000
 	maxNoteLength        = 2000
+
+	reassignNote = "Penyetuju dialihkan ke kepala divisi atau admin."
 )
 
 var (
@@ -49,7 +51,10 @@ var (
 	errInvalidCursor    = platform.Validation("Parameter before tidak valid.")
 )
 
-var _ contract.Approvals = (*Service)(nil)
+var (
+	_ contract.Approvals          = (*Service)(nil)
+	_ contract.ApprovalReassigner = (*Service)(nil)
+)
 
 type Service struct {
 	pool      *pgxpool.Pool
@@ -70,17 +75,18 @@ func NewService(pool *pgxpool.Pool, publisher contract.Publisher, notifier contr
 }
 
 type Approval struct {
-	ID          uuid.UUID  `json:"id"`
-	RequesterID uuid.UUID  `json:"requester_id"`
-	ApproverID  *uuid.UUID `json:"approver_id"`
-	SubjectType string     `json:"subject_type"`
-	SubjectID   *uuid.UUID `json:"subject_id"`
-	Title       string     `json:"title"`
-	Description *string    `json:"description"`
-	Status      string     `json:"status"`
-	DecidedBy   *uuid.UUID `json:"decided_by"`
-	DecidedAt   *time.Time `json:"decided_at"`
-	CreatedAt   time.Time  `json:"created_at"`
+	ID                 uuid.UUID  `json:"id"`
+	RequesterID        uuid.UUID  `json:"requester_id"`
+	ApproverID         *uuid.UUID `json:"approver_id"`
+	ApproverDivisionID *uuid.UUID `json:"approver_division_id"`
+	SubjectType        string     `json:"subject_type"`
+	SubjectID          *uuid.UUID `json:"subject_id"`
+	Title              string     `json:"title"`
+	Description        *string    `json:"description"`
+	Status             string     `json:"status"`
+	DecidedBy          *uuid.UUID `json:"decided_by"`
+	DecidedAt          *time.Time `json:"decided_at"`
+	CreatedAt          time.Time  `json:"created_at"`
 }
 
 type HistoryEntry struct {
@@ -119,10 +125,20 @@ func isApprover(actor contract.Actor, row store.Approval) bool {
 	if row.RequesterID == actor.ID {
 		return false
 	}
-	if row.ApproverID == nil {
-		return actor.Role == contract.RoleAdmin
+	if row.ApproverID != nil && *row.ApproverID != actor.ID {
+		return false
 	}
-	return *row.ApproverID == actor.ID && canApprove(actor.Role)
+	switch actor.Role {
+	case contract.RoleAdmin:
+		return true
+	case contract.RoleHead:
+		if row.ApproverDivisionID == nil {
+			return row.ApproverID != nil
+		}
+		return actor.DivisionID != nil && *actor.DivisionID == *row.ApproverDivisionID
+	default:
+		return false
+	}
 }
 
 func canApprove(role string) bool {
@@ -198,14 +214,19 @@ func (s *Service) insert(ctx context.Context, tx pgx.Tx, req contract.ApprovalRe
 	if err := checkApprover(ctx, q, req); err != nil {
 		return store.Approval{}, err
 	}
+	var approverDivisionID *uuid.UUID
+	if req.ApproverInOwnDivision && req.Requester.Role != contract.RoleHead {
+		approverDivisionID = req.Requester.DivisionID
+	}
 	row, err := q.InsertApproval(ctx, store.InsertApprovalParams{
-		ID:          uuid.New(),
-		RequesterID: req.Requester.ID,
-		ApproverID:  req.ApproverID,
-		SubjectType: req.SubjectType,
-		SubjectID:   subjectID,
-		Title:       title,
-		Description: description,
+		ID:                 uuid.New(),
+		RequesterID:        req.Requester.ID,
+		ApproverID:         req.ApproverID,
+		ApproverDivisionID: approverDivisionID,
+		SubjectType:        req.SubjectType,
+		SubjectID:          subjectID,
+		Title:              title,
+		Description:        description,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return store.Approval{}, errAlreadyPending
@@ -263,17 +284,64 @@ func approverIDs(ctx context.Context, q *store.Queries, row store.Approval) ([]u
 	if row.ApproverID != nil {
 		return []uuid.UUID{*row.ApproverID}, nil
 	}
-	ids, err := q.ListActiveAdminIDs(ctx)
+	ids, err := q.ListOpenApproverIDs(ctx, store.ListOpenApproverIDsParams{RequesterID: row.RequesterID, DivisionID: row.ApproverDivisionID})
 	if err != nil {
-		return nil, fmt.Errorf("list admins: %w", err)
+		return nil, fmt.Errorf("list approvers: %w", err)
 	}
-	out := make([]uuid.UUID, 0, len(ids))
-	for _, id := range ids {
-		if id != row.RequesterID {
-			out = append(out, id)
+	return ids, nil
+}
+
+func (s *Service) ReassignTx(ctx context.Context, tx pgx.Tx, userID, actorID uuid.UUID) ([]contract.ReassignedApproval, error) {
+	if tx == nil {
+		return nil, errors.New("reassign approvals: transaction is required")
+	}
+	q := s.q.WithTx(tx)
+	rows, err := q.ReleaseIneligibleApprover(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("reassign approvals: release: %w", err)
+	}
+	pending, note := StatusPending, reassignNote
+	out := make([]contract.ReassignedApproval, 0, len(rows))
+	for _, row := range rows {
+		err := q.InsertHistory(ctx, store.InsertHistoryParams{
+			ApprovalID: row.ID,
+			ActorID:    actorID,
+			FromStatus: &pending,
+			ToStatus:   pending,
+			Note:       &note,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("reassign approvals: insert history: %w", err)
 		}
+		approvers, err := approverIDs(ctx, q, row)
+		if err != nil {
+			return nil, fmt.Errorf("reassign approvals: %w", err)
+		}
+		event := requestedEvent{ApprovalID: row.ID, RequesterID: row.RequesterID}
+		if err := s.notifier.NotifyTx(ctx, tx, approvers, EventRequested, event); err != nil {
+			return nil, fmt.Errorf("reassign approvals: notify approvers: %w", err)
+		}
+		out = append(out, contract.ReassignedApproval{
+			ApprovalID:       row.ID,
+			RequesterID:      row.RequesterID,
+			FormerApproverID: userID,
+			ActorID:          actorID,
+			ApproverIDs:      approvers,
+		})
 	}
 	return out, nil
+}
+
+func (s *Service) AnnounceReassigned(ctx context.Context, reassigned []contract.ReassignedApproval) {
+	for _, r := range reassigned {
+		s.publisher.ToUsers(ctx, r.ApproverIDs, EventRequested, requestedEvent{ApprovalID: r.ApprovalID, RequesterID: r.RequesterID})
+		s.publisher.ToUsers(ctx, []uuid.UUID{r.RequesterID, r.FormerApproverID}, EventUpdated, updatedEvent{
+			ApprovalID:  r.ApprovalID,
+			RequesterID: r.RequesterID,
+			ActorID:     r.ActorID,
+			Status:      StatusPending,
+		})
+	}
 }
 
 type CreateInput struct {
@@ -339,6 +407,7 @@ func (s *Service) List(ctx context.Context, actor contract.Actor, scope, beforeP
 			UserID:          actor.ID,
 			Pending:         scope == ScopeInbox,
 			Role:            actor.Role,
+			DivisionID:      actor.DivisionID,
 			BeforeCreatedAt: beforeCreatedAt,
 			BeforeID:        beforeID,
 			PageSize:        PageSize,
@@ -446,11 +515,9 @@ func (s *Service) closeApproval(ctx context.Context, actor contract.Actor, id uu
 	var event updatedEvent
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
-		if status != StatusCancelled {
-			var err error
-			if actor, err = lockDecider(ctx, q, actor, id); err != nil {
-				return err
-			}
+		actor, err := lockUsers(ctx, q, actor, id)
+		if err != nil {
+			return err
 		}
 		cur, err := q.GetApprovalForUpdate(ctx, id)
 		cur, err = visible(actor, cur, err)
@@ -504,12 +571,12 @@ func (s *Service) closeApproval(ctx context.Context, actor contract.Actor, id uu
 	return s.detail(ctx, row)
 }
 
-// lockDecider locks active admins before other users, like org.UpdateUser, and runs before the approval is locked.
-// Changing either order can deadlock with account changes.
-func lockDecider(ctx context.Context, q *store.Queries, actor contract.Actor, approvalID uuid.UUID) (contract.Actor, error) {
-	users, err := q.LockDecisionUsers(ctx, store.LockDecisionUsersParams{ActorID: actor.ID, ApprovalID: approvalID})
+// lockUsers locks active admins before other users, like org.UpdateUser, and runs before the approval is locked:
+// account changes lock approvals while they hold a user. Changing either order can deadlock with them.
+func lockUsers(ctx context.Context, q *store.Queries, actor contract.Actor, approvalID uuid.UUID) (contract.Actor, error) {
+	users, err := q.LockApprovalUsers(ctx, store.LockApprovalUsersParams{ActorID: actor.ID, ApprovalID: approvalID})
 	if err != nil {
-		return contract.Actor{}, fmt.Errorf("lock approver: %w", err)
+		return contract.Actor{}, fmt.Errorf("lock approval users: %w", err)
 	}
 	for _, u := range users {
 		if u.ID == actor.ID && u.IsActive {
@@ -550,17 +617,18 @@ func view(row store.Approval) Approval {
 		decidedAt = &v
 	}
 	return Approval{
-		ID:          row.ID,
-		RequesterID: row.RequesterID,
-		ApproverID:  row.ApproverID,
-		SubjectType: row.SubjectType,
-		SubjectID:   row.SubjectID,
-		Title:       row.Title,
-		Description: row.Description,
-		Status:      row.Status,
-		DecidedBy:   row.DecidedBy,
-		DecidedAt:   decidedAt,
-		CreatedAt:   row.CreatedAt.UTC(),
+		ID:                 row.ID,
+		RequesterID:        row.RequesterID,
+		ApproverID:         row.ApproverID,
+		ApproverDivisionID: row.ApproverDivisionID,
+		SubjectType:        row.SubjectType,
+		SubjectID:          row.SubjectID,
+		Title:              row.Title,
+		Description:        row.Description,
+		Status:             row.Status,
+		DecidedBy:          row.DecidedBy,
+		DecidedAt:          decidedAt,
+		CreatedAt:          row.CreatedAt.UTC(),
 	}
 }
 

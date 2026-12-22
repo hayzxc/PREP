@@ -37,24 +37,26 @@ var (
 var _ contract.EmployeeMutations = (*Service)(nil)
 
 type Service struct {
-	pool      *pgxpool.Pool
-	q         *store.Store
-	channels  contract.DivisionChannels
-	approvals contract.Approvals
-	audit     contract.Auditor
-	office    *time.Location
-	now       func() time.Time
+	pool       *pgxpool.Pool
+	q          *store.Store
+	channels   contract.DivisionChannels
+	approvals  contract.Approvals
+	reassigner contract.ApprovalReassigner
+	audit      contract.Auditor
+	office     *time.Location
+	now        func() time.Time
 }
 
-func NewService(pool *pgxpool.Pool, channels contract.DivisionChannels, approvals contract.Approvals, audit contract.Auditor, office *time.Location) (*Service, error) {
+func NewService(pool *pgxpool.Pool, channels contract.DivisionChannels, approvals contract.Approvals, reassigner contract.ApprovalReassigner, audit contract.Auditor, office *time.Location) (*Service, error) {
 	s := &Service{
-		pool:      pool,
-		q:         store.New(pool),
-		channels:  channels,
-		approvals: approvals,
-		audit:     audit,
-		office:    office,
-		now:       time.Now,
+		pool:       pool,
+		q:          store.New(pool),
+		channels:   channels,
+		approvals:  approvals,
+		reassigner: reassigner,
+		audit:      audit,
+		office:     office,
+		now:        time.Now,
 	}
 	if err := approvals.Handle(SubjectLeave, s.closeLeave); err != nil {
 		return nil, fmt.Errorf("register leave approvals: %w", err)
@@ -384,6 +386,7 @@ func (s *Service) UpdateEmployee(ctx context.Context, actor contract.Actor, user
 
 	var updated store.EmployeeRow
 	var changedChannels []uuid.UUID
+	var reassigned []contract.ReassignedApproval
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
 		cur, err := q.GetEmployeeForUpdate(ctx, userID)
@@ -443,6 +446,10 @@ func (s *Service) UpdateEmployee(ctx context.Context, actor contract.Actor, user
 			changedChannels, err = s.channels.SyncMember(ctx, tx, userID, next.DivisionID)
 			if err != nil {
 				return fmt.Errorf("sync division channel: %w", err)
+			}
+			reassigned, err = s.reassigner.ReassignTx(ctx, tx, userID, actor.ID)
+			if err != nil {
+				return err
 			}
 		}
 
@@ -506,6 +513,7 @@ func (s *Service) UpdateEmployee(ctx context.Context, actor contract.Actor, user
 	if len(changedChannels) > 0 {
 		s.channels.AnnounceChanged(ctx, changedChannels, []uuid.UUID{userID})
 	}
+	s.reassigner.AnnounceReassigned(ctx, reassigned)
 	return toEmployee(updated, true), nil
 }
 

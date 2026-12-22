@@ -40,42 +40,44 @@ var leaveTitles = map[string]string{
 var monthNames = [...]string{"Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"}
 
 type LeaveRequest struct {
-	ID         uuid.UUID  `json:"id"`
-	UserID     uuid.UUID  `json:"user_id"`
-	UserName   string     `json:"user_name"`
-	DivisionID *uuid.UUID `json:"division_id"`
-	ApprovalID *uuid.UUID `json:"approval_id"`
-	ApproverID *uuid.UUID `json:"approver_id"`
-	LeaveType  string     `json:"leave_type"`
-	StartDate  string     `json:"start_date"`
-	EndDate    string     `json:"end_date"`
-	DaysCount  int        `json:"days_count"`
-	Reason     string     `json:"reason"`
-	Status     string     `json:"status"`
-	ReviewedBy *uuid.UUID `json:"reviewed_by"`
-	ReviewedAt *time.Time `json:"reviewed_at"`
-	ReviewNote *string    `json:"review_note"`
-	CreatedAt  time.Time  `json:"created_at"`
+	ID                 uuid.UUID  `json:"id"`
+	UserID             uuid.UUID  `json:"user_id"`
+	UserName           string     `json:"user_name"`
+	DivisionID         *uuid.UUID `json:"division_id"`
+	ApprovalID         *uuid.UUID `json:"approval_id"`
+	ApproverID         *uuid.UUID `json:"approver_id"`
+	ApproverDivisionID *uuid.UUID `json:"approver_division_id"`
+	LeaveType          string     `json:"leave_type"`
+	StartDate          string     `json:"start_date"`
+	EndDate            string     `json:"end_date"`
+	DaysCount          int        `json:"days_count"`
+	Reason             string     `json:"reason"`
+	Status             string     `json:"status"`
+	ReviewedBy         *uuid.UUID `json:"reviewed_by"`
+	ReviewedAt         *time.Time `json:"reviewed_at"`
+	ReviewNote         *string    `json:"review_note"`
+	CreatedAt          time.Time  `json:"created_at"`
 }
 
 func toLeaveRequest(r store.LeaveRequestRow) LeaveRequest {
 	return LeaveRequest{
-		ID:         r.ID,
-		UserID:     r.UserID,
-		UserName:   r.UserName,
-		DivisionID: r.DivisionID,
-		ApprovalID: r.ApprovalID,
-		ApproverID: r.ApproverID,
-		LeaveType:  r.LeaveType,
-		StartDate:  r.StartDate.Format(time.DateOnly),
-		EndDate:    r.EndDate.Format(time.DateOnly),
-		DaysCount:  r.DaysCount,
-		Reason:     r.Reason,
-		Status:     r.Status,
-		ReviewedBy: r.ReviewedBy,
-		ReviewedAt: utcPtr(r.ReviewedAt),
-		ReviewNote: r.ReviewNote,
-		CreatedAt:  r.CreatedAt.UTC(),
+		ID:                 r.ID,
+		UserID:             r.UserID,
+		UserName:           r.UserName,
+		DivisionID:         r.DivisionID,
+		ApprovalID:         r.ApprovalID,
+		ApproverID:         r.ApproverID,
+		ApproverDivisionID: r.ApproverDivisionID,
+		LeaveType:          r.LeaveType,
+		StartDate:          r.StartDate.Format(time.DateOnly),
+		EndDate:            r.EndDate.Format(time.DateOnly),
+		DaysCount:          r.DaysCount,
+		Reason:             r.Reason,
+		Status:             r.Status,
+		ReviewedBy:         r.ReviewedBy,
+		ReviewedAt:         utcPtr(r.ReviewedAt),
+		ReviewNote:         r.ReviewNote,
+		CreatedAt:          r.CreatedAt.UTC(),
 	}
 }
 
@@ -160,7 +162,7 @@ func (s *Service) CreateLeave(ctx context.Context, actor contract.Actor, in Crea
 	var approvalID uuid.UUID
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
-		requester, err := q.LockRequester(ctx, actor.ID)
+		requester, err := q.LockRequester(ctx, actor.ID, in.ApproverID)
 		if err != nil {
 			return err
 		}

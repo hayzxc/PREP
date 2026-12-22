@@ -2,19 +2,15 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { cancelApproval, type LeaveScope } from '@/api/endpoints'
 import { describeError } from '@/api/errors'
 import { hrisQueryKeys, queryKeys, useLeaves, useUserDirectory } from '@/api/queries'
-import type { LeaveRequest, Profile } from '@/api/schemas'
+import type { Profile } from '@/api/schemas'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ApprovalStatusBadge } from '@/features/approvals/ApprovalStatusBadge'
+import { approverLabel } from '@/features/approvals/permissions'
 import { formatDateRange, leaveTypeLabels } from '@/lib/format'
 import { toastError, toastInfo } from '@/stores/toast'
 import { canCancelLeave } from './permissions'
-
-function approverName(leave: LeaveRequest, nameOf: (userId: string) => string): string {
-  const userId = leave.reviewed_by ?? leave.approver_id
-  return userId === null ? 'Admin' : nameOf(userId)
-}
 
 export function LeaveTable({ me, scope }: { me: Profile; scope: LeaveScope }) {
   const client = useQueryClient()
@@ -69,7 +65,7 @@ export function LeaveTable({ me, scope }: { me: Profile; scope: LeaveScope }) {
                 {leave.reason}
                 {leave.review_note !== null ? <p className="text-xs text-muted-foreground">Catatan: {leave.review_note}</p> : null}
               </TableCell>
-              <TableCell>{approverName(leave, nameOf)}</TableCell>
+              <TableCell>{approverLabel(leave, leave.reviewed_by, nameOf)}</TableCell>
               <TableCell>
                 <ApprovalStatusBadge status={leave.status} />
               </TableCell>

@@ -10,27 +10,28 @@ import (
 )
 
 type LeaveRequestRow struct {
-	ID         uuid.UUID
-	UserID     uuid.UUID
-	UserName   string
-	DivisionID *uuid.UUID
-	ApprovalID *uuid.UUID
-	ApproverID *uuid.UUID
-	LeaveType  string
-	StartDate  time.Time
-	EndDate    time.Time
-	DaysCount  int
-	Reason     string
-	Status     string
-	ReviewedBy *uuid.UUID
-	ReviewedAt *time.Time
-	ReviewNote *string
-	CreatedAt  time.Time
+	ID                 uuid.UUID
+	UserID             uuid.UUID
+	UserName           string
+	DivisionID         *uuid.UUID
+	ApprovalID         *uuid.UUID
+	ApproverID         *uuid.UUID
+	ApproverDivisionID *uuid.UUID
+	LeaveType          string
+	StartDate          time.Time
+	EndDate            time.Time
+	DaysCount          int
+	Reason             string
+	Status             string
+	ReviewedBy         *uuid.UUID
+	ReviewedAt         *time.Time
+	ReviewNote         *string
+	CreatedAt          time.Time
 }
 
 const selectLeaveBase = `
 select
-	lr.id, lr.user_id, u.name, lr.division_id, a.id, a.approver_id,
+	lr.id, lr.user_id, u.name, lr.division_id, a.id, a.approver_id, a.approver_division_id,
 	lr.leave_type, lr.start_date, lr.end_date, lr.days_count, lr.reason,
 	lr.status, lr.reviewed_by, lr.reviewed_at, lr.review_note, lr.created_at
 from leave_requests lr
@@ -41,7 +42,7 @@ left join approvals a on a.subject_type = 'leave_request' and a.subject_id = lr.
 func scanLeaveRequest(row pgx.Row) (LeaveRequestRow, error) {
 	var lr LeaveRequestRow
 	err := row.Scan(
-		&lr.ID, &lr.UserID, &lr.UserName, &lr.DivisionID, &lr.ApprovalID, &lr.ApproverID,
+		&lr.ID, &lr.UserID, &lr.UserName, &lr.DivisionID, &lr.ApprovalID, &lr.ApproverID, &lr.ApproverDivisionID,
 		&lr.LeaveType, &lr.StartDate, &lr.EndDate, &lr.DaysCount, &lr.Reason,
 		&lr.Status, &lr.ReviewedBy, &lr.ReviewedAt, &lr.ReviewNote, &lr.CreatedAt,
 	)
@@ -54,18 +55,39 @@ type RequesterRow struct {
 	IsActive   bool
 }
 
-func (s *Store) LockRequester(ctx context.Context, userID uuid.UUID) (RequesterRow, error) {
-	var r RequesterRow
-	err := s.db.QueryRow(ctx, `
-select role, division_id, is_active
+// LockRequester also locks the approver, active admins first, because account changes lock users in that order.
+func (s *Store) LockRequester(ctx context.Context, userID uuid.UUID, approverID *uuid.UUID) (RequesterRow, error) {
+	rows, err := s.db.Query(ctx, `
+select id, role, division_id, is_active
 from users
-where id = $1
+where id = $1 or id = $2
+order by (role = 'admin' and is_active) desc, id
 for no key update
-`, userID).Scan(&r.Role, &r.DivisionID, &r.IsActive)
+`, userID, approverID)
 	if err != nil {
 		return RequesterRow{}, fmt.Errorf("lock requester: %w", err)
 	}
-	return r, nil
+	defer rows.Close()
+
+	var requester RequesterRow
+	found := false
+	for rows.Next() {
+		var id uuid.UUID
+		var r RequesterRow
+		if err := rows.Scan(&id, &r.Role, &r.DivisionID, &r.IsActive); err != nil {
+			return RequesterRow{}, fmt.Errorf("scan requester: %w", err)
+		}
+		if id == userID {
+			requester, found = r, true
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return RequesterRow{}, fmt.Errorf("lock requester: %w", err)
+	}
+	if !found {
+		return RequesterRow{}, fmt.Errorf("lock requester: %w", pgx.ErrNoRows)
+	}
+	return requester, nil
 }
 
 func (s *Store) HasOverlappingLeave(ctx context.Context, userID uuid.UUID, start, end time.Time) (bool, error) {

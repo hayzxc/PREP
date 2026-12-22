@@ -74,6 +74,19 @@ type EmployeeMutations interface {
 	RecordDivisionChange(ctx context.Context, tx pgx.Tx, change DivisionChange) error
 }
 
+type ReassignedApproval struct {
+	ApprovalID       uuid.UUID
+	RequesterID      uuid.UUID
+	FormerApproverID uuid.UUID
+	ActorID          uuid.UUID
+	ApproverIDs      []uuid.UUID
+}
+
+type ApprovalReassigner interface {
+	ReassignTx(ctx context.Context, tx pgx.Tx, userID, actorID uuid.UUID) ([]ReassignedApproval, error)
+	AnnounceReassigned(ctx context.Context, reassigned []ReassignedApproval)
+}
+
 type Notifier interface {
 	Notify(ctx context.Context, userIDs []uuid.UUID, kind string, payload any) error
 	NotifyTx(ctx context.Context, tx pgx.Tx, userIDs []uuid.UUID, kind string, payload any) error
@@ -95,8 +108,9 @@ type Auditor interface {
 | `Notifier`, `TaskAccess` | `backend-tugas` |
 | `Auditor` | `backend-fondasi` |
 | `EmployeeMutations` | `internal/hris` |
+| `ApprovalReassigner` | `internal/approval` |
 
-`Actor.DivisionID` kosong untuk admin. `Actor.Role` berisi `admin`, `head`, atau `staff`. `Actor.SessionID` adalah sesi yang sedang dipakai. `Messenger.Announce` dan `DivisionChannels.AnnounceChanged` dipanggil setelah commit. `SyncMember` mengembalikan percakapan yang keanggotaannya berubah; `AnnounceChanged` mengirim `conversation.updated` ke anggota saat ini ditambah `alsoNotify` (misalnya user yang baru dikeluarkan). `EmployeeMutations.RecordDivisionChange` mencatat mutasi di transaksi yang memindahkan divisi; error membatalkan perpindahan. Audit dan notifikasi yang lahir dari perubahan data memakai `LogTx` dan `NotifyTx` di transaksi yang sama.
+`Actor.DivisionID` kosong untuk admin. `Actor.Role` berisi `admin`, `head`, atau `staff`. `Actor.SessionID` adalah sesi yang sedang dipakai. `Messenger.Announce` dan `DivisionChannels.AnnounceChanged` dipanggil setelah commit. `SyncMember` mengembalikan percakapan yang keanggotaannya berubah; `AnnounceChanged` mengirim `conversation.updated` ke anggota saat ini ditambah `alsoNotify` (misalnya user yang baru dikeluarkan). `EmployeeMutations.RecordDivisionChange` mencatat mutasi di transaksi yang memindahkan divisi; error membatalkan perpindahan. `ApprovalReassigner.ReassignTx` dipanggil setelah divisi, peran, atau status aktif user berubah, di transaksi yang sama; error membatalkan perubahan akun. `AnnounceReassigned` dipanggil setelah commit. Audit dan notifikasi yang lahir dari perubahan data memakai `LogTx` dan `NotifyTx` di transaksi yang sama.
 
 ## Aturan untuk semua sub-agent
 

@@ -12,17 +12,18 @@ import (
 )
 
 type Approval struct {
-	ID          uuid.UUID
-	RequesterID uuid.UUID
-	ApproverID  *uuid.UUID
-	SubjectType string
-	SubjectID   *uuid.UUID
-	Title       string
-	Description *string
-	Status      string
-	DecidedBy   *uuid.UUID
-	DecidedAt   *time.Time
-	CreatedAt   time.Time
+	ID                 uuid.UUID
+	RequesterID        uuid.UUID
+	ApproverID         *uuid.UUID
+	SubjectType        string
+	SubjectID          *uuid.UUID
+	Title              string
+	Description        *string
+	Status             string
+	DecidedBy          *uuid.UUID
+	DecidedAt          *time.Time
+	CreatedAt          time.Time
+	ApproverDivisionID *uuid.UUID
 }
 
 type ApprovalHistory struct {

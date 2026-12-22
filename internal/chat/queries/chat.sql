@@ -216,7 +216,7 @@ order by m.conversation_id, m.user_id;
 select id, division_id, role, is_active
 from users
 where id = any(sqlc.arg(ids)::uuid[])
-order by id
+order by (role = 'admin' and is_active) desc, id
 for share;
 
 -- name: GetActiveSessionExpiry :one

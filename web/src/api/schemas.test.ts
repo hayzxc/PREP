@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { ids, makeMessage, makeMessageFile } from '@/test/fixtures'
 import {
+  approvalSchema,
   auditPageSchema,
   conversationListSchema,
+  leaveRequestSchema,
   messageSchema,
   notificationPageSchema,
   parseServerEvent,
@@ -184,6 +186,37 @@ describe('notifikasi file.received', () => {
   it('membuang payload tanpa file yang tidak ditandai dicabut', () => {
     expect(parse({ sender_id: ids.other })).toEqual([])
     expect(parse({ sender_id: ids.other, revoked: false })).toEqual([])
+  })
+})
+
+describe('penyetuju yang dialihkan', () => {
+  it('approver_division_id wajib ada pada pengajuan dan cuti', () => {
+    for (const field of [approvalSchema.shape.approver_division_id, leaveRequestSchema.shape.approver_division_id]) {
+      expect(field.safeParse(null).success).toBe(true)
+      expect(field.safeParse(ids.division).success).toBe(true)
+      expect(field.safeParse(undefined).success).toBe(false)
+    }
+  })
+
+  it('notifikasi approval.updated hanya memuat keputusan atau pembatalan', () => {
+    const parse = (status: string) =>
+      toNotificationPage(
+        notificationPageSchema.parse({
+          items: [
+            {
+              id: ids.task,
+              type: 'approval.updated',
+              payload: { approval_id: ids.file, requester_id: ids.self, actor_id: ids.other, status },
+              read_at: null,
+              created_at: '2026-12-14T04:56:00Z',
+            },
+          ],
+          next_before: null,
+        }),
+      ).items
+    expect(parse('approved')).toHaveLength(1)
+    expect(parse('cancelled')).toHaveLength(1)
+    expect(parse('pending')).toEqual([])
   })
 })
 

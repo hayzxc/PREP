@@ -52,7 +52,16 @@ dc ps
 
 Urutan start: `postgres` dan `storage` sehat, `migrate` menjalankan migrasi lalu berhenti, `app` start, lalu `caddy`. Peringatan `TRUST_PROXY=true while listening on a non-loopback address` di log app memang muncul: app mendengar di jaringan internal dan port-nya tidak dipublikasikan ke host, jadi hanya Caddy yang bisa mencapainya. Jangan menambah `ports:` ke layanan `app`.
 
-Memperbarui aplikasi: `git pull`, lalu `dc up -d --build --wait`. Migrasi baru berjalan otomatis lewat layanan `migrate`.
+Memperbarui aplikasi:
+
+```sh
+git pull
+dc build
+dc stop app
+dc up -d --wait
+```
+
+Migrasi baru berjalan otomatis lewat layanan `migrate`. `app` harus dihentikan dulu: tanpa itu versi lama tetap melayani selama migrasi dan bisa menulis data yang tidak dikenali versi baru, misalnya cuti tanpa `approver_division_id` yang kemudian tidak ikut dialihkan. Aplikasi tidak bisa dipakai sampai `app` yang baru sehat.
 
 Volume yang dibuat versi sebelumnya (ketika caddy, postgres, storage, dan clamav masih berjalan sebagai root) harus disesuaikan kepemilikannya sekali sebelum versi ini dijalankan, misalnya `caddy-data` dan `caddy-config` ke uid `10002`.
 

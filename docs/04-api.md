@@ -70,7 +70,7 @@ Endpoint daftar mengembalikan `{ "items": [ ... ] }`. Endpoint dengan `before` m
 | `POST /tasks/{id}/comments` | `body` | Komentar |
 | `GET /approvals` | `scope=mine`, `inbox`, atau `decided`; `before?` | Pengajuan sendiri, yang menunggu keputusan saya, atau yang sudah selesai |
 | `POST /approvals` | `title`, `description?`, `approver_id` (wajib untuk staff dan HR, dilarang untuk kepala) | Ajukan persetujuan |
-| `GET /approvals/{id}` | | Detail dan riwayat |
+| `GET /approvals/{id}` | | Detail dan riwayat. Objek pengajuan di daftar dan detail selalu memuat `approver_id` dan `approver_division_id` (uuid atau `null`) |
 | `POST /approvals/{id}/decision` | `status` (`approved` atau `rejected`), `note` (wajib jika menolak) | Putuskan |
 | `POST /approvals/{id}/cancel` | | Batalkan pengajuan sendiri |
 | `GET /hris/summary` | | Jumlah karyawan aktif dan siapa yang tidak masuk hari ini |
@@ -81,7 +81,7 @@ Endpoint daftar mengembalikan `{ "items": [ ... ] }`. Endpoint dengan `before` m
 | `GET /hris/attendance` | `scope=mine`, `division`, atau `all`; `month?` (`YYYY-MM`) | Rekap absensi |
 | `GET /hris/attendance/today` | | Absensi sendiri hari ini |
 | `POST /hris/attendance/clock-in`, `clock-out` | `note?` | Absen masuk atau pulang |
-| `GET /hris/leaves` | `scope=mine` atau `all` | Cuti dan izin |
+| `GET /hris/leaves` | `scope=mine` atau `all` | Cuti dan izin, termasuk `approver_id` dan `approver_division_id` (uuid atau `null`) |
 | `GET /hris/leaves/balance` | | Jatah cuti sendiri tahun ini: `year`, `total_days`, `used_days`, `remaining_days`. 403 untuk admin |
 | `POST /hris/leaves` | `leave_type`, `start_date`, `end_date`, `reason`, `approver_id` (wajib untuk staff dan HR, dilarang untuk kepala) | Ajukan cuti atau izin. Putuskan atau batalkan lewat `/approvals/{approval_id}` |
 | `GET /hris/payrolls`, `GET /hris/payrolls/{id}` | | Periode penggajian |
@@ -114,8 +114,8 @@ Amplop pesan:
 | `file.revoked` | server ke klien | `file_id`. Dikirim ke user yang kehilangan akses file di chat atau kiriman langsung |
 | `task.assigned` | server ke klien | `task_id` |
 | `task.updated` | server ke klien | `task_id`, `user_id`, `status` |
-| `approval.requested` | server ke klien | `approval_id`, `requester_id` |
-| `approval.updated` | server ke klien | `approval_id`, `requester_id`, `actor_id`, `status` |
+| `approval.requested` | server ke klien | `approval_id`, `requester_id`. Dikirim ke penyetuju saat pengajuan dibuat atau dialihkan kepadanya |
+| `approval.updated` | server ke klien | `approval_id`, `requester_id`, `actor_id`, `status`. `status` bernilai `pending` saat pengajuan dialihkan; dikirim ke pengaju dan penyetuju lama tanpa notifikasi tersimpan |
 
 Mengirim pesan dilakukan lewat REST, bukan WebSocket.
 
@@ -129,7 +129,7 @@ Mengirim pesan dilakukan lewat REST, bukan WebSocket.
 | `file.received` | `file_id`, `sender_id`, `original_name`; setelah aksesnya dicabut menjadi `sender_id` dan `revoked: true` | file, hanya untuk penerima langsung (`recipient_ids`) |
 | `task.assigned` | `task_id` | tugas |
 | `task.updated` | `task_id`, `user_id`, `status` | tugas |
-| `approval.requested` | `approval_id`, `requester_id` | persetujuan, untuk penyetuju |
+| `approval.requested` | `approval_id`, `requester_id` | persetujuan, untuk penyetuju, termasuk penyetuju baru saat pengajuan dialihkan |
 | `approval.updated` | `approval_id`, `requester_id`, `actor_id`, `status` | persetujuan, untuk pengaju (keputusan) atau penyetuju (pembatalan) |
 
 Objek pesan:

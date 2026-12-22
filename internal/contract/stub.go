@@ -54,6 +54,14 @@ func (StubEmployeeMutations) RecordDivisionChange(context.Context, pgx.Tx, Divis
 	return nil
 }
 
+type StubApprovalReassigner struct{}
+
+func (StubApprovalReassigner) ReassignTx(context.Context, pgx.Tx, uuid.UUID, uuid.UUID) ([]ReassignedApproval, error) {
+	return nil, nil
+}
+
+func (StubApprovalReassigner) AnnounceReassigned(context.Context, []ReassignedApproval) {}
+
 type StubNotifier struct{}
 
 func (StubNotifier) Notify(context.Context, []uuid.UUID, string, any) error {
@@ -81,11 +89,12 @@ func (StubAuditor) LogTx(context.Context, pgx.Tx, *uuid.UUID, string, string, st
 }
 
 var (
-	_ Publisher         = StubPublisher{}
-	_ Messenger         = StubMessenger{}
-	_ DivisionChannels  = StubDivisionChannels{}
-	_ EmployeeMutations = StubEmployeeMutations{}
-	_ Notifier          = StubNotifier{}
-	_ TaskAccess        = StubTaskAccess{}
-	_ Auditor           = StubAuditor{}
+	_ Publisher          = StubPublisher{}
+	_ Messenger          = StubMessenger{}
+	_ DivisionChannels   = StubDivisionChannels{}
+	_ EmployeeMutations  = StubEmployeeMutations{}
+	_ ApprovalReassigner = StubApprovalReassigner{}
+	_ Notifier           = StubNotifier{}
+	_ TaskAccess         = StubTaskAccess{}
+	_ Auditor            = StubAuditor{}
 )

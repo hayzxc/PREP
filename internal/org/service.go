@@ -49,12 +49,13 @@ type Service struct {
 	q         *store.Queries
 	channels  contract.DivisionChannels
 	mutations contract.EmployeeMutations
+	approvals contract.ApprovalReassigner
 	publisher contract.Publisher
 	audit     TxAuditor
 }
 
-func NewService(pool *pgxpool.Pool, channels contract.DivisionChannels, mutations contract.EmployeeMutations, publisher contract.Publisher, audit TxAuditor) *Service {
-	return &Service{pool: pool, q: store.New(pool), channels: channels, mutations: mutations, publisher: publisher, audit: audit}
+func NewService(pool *pgxpool.Pool, channels contract.DivisionChannels, mutations contract.EmployeeMutations, approvals contract.ApprovalReassigner, publisher contract.Publisher, audit TxAuditor) *Service {
+	return &Service{pool: pool, q: store.New(pool), channels: channels, mutations: mutations, approvals: approvals, publisher: publisher, audit: audit}
 }
 
 type Division struct {
@@ -364,9 +365,12 @@ func (s *Service) UpdateUser(ctx context.Context, actor contract.Actor, id uuid.
 	var rec userRecord
 	var deactivated bool
 	var changed []uuid.UUID
+	var reassigned []contract.ReassignedApproval
 	mayDemote := in.Role.Set || (in.IsActive.Set && !in.IsActive.Value)
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
+		// These locks must stay "no key update": two account changes can each insert a notification for the other's user,
+		// and "for update" would block that foreign key check until both deadlock.
 		var activeAdmins []uuid.UUID
 		if mayDemote {
 			ids, err := q.LockActiveAdmins(ctx)
@@ -449,6 +453,12 @@ func (s *Service) UpdateUser(ctx context.Context, actor contract.Actor, id uuid.
 				return fmt.Errorf("record division change: %w", err)
 			}
 		}
+		if roleChanged || divisionChanged || deactivated {
+			reassigned, err = s.approvals.ReassignTx(ctx, tx, id, actor.ID)
+			if err != nil {
+				return err
+			}
+		}
 		return s.auditUserChanges(ctx, tx, actor.ID, cur, rec)
 	})
 	if err != nil {
@@ -458,6 +468,7 @@ func (s *Service) UpdateUser(ctx context.Context, actor contract.Actor, id uuid.
 		s.publisher.Disconnect(id)
 	}
 	s.announce(ctx, changed, id)
+	s.approvals.AnnounceReassigned(ctx, reassigned)
 	return rec.adminView(), nil
 }
 

@@ -2,14 +2,21 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { cancelApproval, decideApproval } from '@/api/endpoints'
 import { queryKeys, useApproval } from '@/api/queries'
-import type { ApprovalDecision, Profile } from '@/api/schemas'
+import type { ApprovalDecision, ApprovalDetail as ApprovalDetailData, Profile } from '@/api/schemas'
 import { ErrorNotice, InlineError } from '@/components/ErrorNotice'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { approvalStatusLabels, formatDateTime } from '@/lib/format'
 import { ApprovalStatusBadge } from './ApprovalStatusBadge'
-import { canCancel, canDecide } from './permissions'
+import { approverLabel, canCancel, canDecide } from './permissions'
+
+function historyText(entry: ApprovalDetailData['history'][number]): string {
+  if (entry.from_status === null) {
+    return 'membuat pengajuan'
+  }
+  return `mengubah status: ${approvalStatusLabels[entry.from_status]} menjadi ${approvalStatusLabels[entry.to_status]}`
+}
 
 interface ApprovalDetailProps {
   approvalId: string
@@ -63,7 +70,7 @@ export function ApprovalDetail({ approvalId, me, nameOf }: ApprovalDetailProps) 
         <p className="text-xs text-muted-foreground">
           Diajukan {nameOf(detail.requester_id)} pada {formatDateTime(detail.created_at)}
         </p>
-        <p className="text-xs text-muted-foreground">Penyetuju: {detail.approver_id === null ? 'Admin' : nameOf(detail.approver_id)}</p>
+        <p className="text-xs text-muted-foreground">Penyetuju: {approverLabel(detail, detail.decided_by, nameOf)}</p>
       </div>
       {detail.description ? <p className="text-sm break-words whitespace-pre-wrap">{detail.description}</p> : null}
 
@@ -127,10 +134,15 @@ export function ApprovalDetail({ approvalId, me, nameOf }: ApprovalDetailProps) 
           {detail.history.map((entry) => (
             <li key={entry.id} className="border-l-2 pl-3">
               <p>
-                <span className="font-medium">{entry.actor_name}</span>{' '}
-                {entry.from_status === null
-                  ? 'membuat pengajuan'
-                  : `mengubah status: ${approvalStatusLabels[entry.from_status]} menjadi ${approvalStatusLabels[entry.to_status]}`}
+                {entry.from_status === 'pending' && entry.to_status === 'pending' ? (
+                  <>
+                    Dialihkan oleh <span className="font-medium">{entry.actor_name}</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="font-medium">{entry.actor_name}</span> {historyText(entry)}
+                  </>
+                )}
               </p>
               <p className="text-xs text-muted-foreground">{formatDateTime(entry.created_at)}</p>
               {entry.note ? <p className="break-words whitespace-pre-wrap">Catatan: {entry.note}</p> : null}

@@ -42,7 +42,7 @@ func newServices(cfg platform.Config, pool *pgxpool.Pool) (services, error) {
 	notifySvc := notify.NewService(pool)
 	chatSvc := chat.NewService(pool, hub, notifySvc, auditSvc)
 	approvalSvc := approval.NewService(pool, hub, notifySvc)
-	hrisSvc, err := hris.NewService(pool, chatSvc, approvalSvc, auditSvc, cfg.Office)
+	hrisSvc, err := hris.NewService(pool, chatSvc, approvalSvc, approvalSvc, auditSvc, cfg.Office)
 	if err != nil {
 		return services{}, err
 	}
@@ -53,7 +53,7 @@ func newServices(cfg platform.Config, pool *pgxpool.Pool) (services, error) {
 		chat:     chatSvc,
 		task:     task.NewService(pool, hub, notifySvc),
 		auth:     auth.NewService(pool, auditSvc),
-		org:      org.NewService(pool, chatSvc, hrisSvc, hub, auditSvc),
+		org:      org.NewService(pool, chatSvc, hrisSvc, approvalSvc, hub, auditSvc),
 		approval: approvalSvc,
 		hris:     hrisSvc,
 	}, nil

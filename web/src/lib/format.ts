@@ -100,8 +100,7 @@ export const approvalStatusLabels: Record<ApprovalStatus, string> = {
   cancelled: 'Dibatalkan',
 }
 
-export const approvalActions: Record<ApprovalStatus, string> = {
-  pending: 'membuat pengajuan',
+export const approvalActions: Record<Exclude<ApprovalStatus, 'pending'>, string> = {
   approved: 'menyetujui pengajuan Anda',
   rejected: 'menolak pengajuan Anda',
   cancelled: 'membatalkan pengajuan',

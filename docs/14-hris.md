@@ -23,6 +23,7 @@ Isi Beranda:
 - Jenis: `annual` (cuti), `sick` (izin sakit), `other` (izin keperluan lain).
 - Isi: tanggal mulai, tanggal selesai, dan alasan. Durasi dihitung dalam hari kalender, maksimal 365 hari. Tanggal yang sudah lewat boleh, supaya izin sakit bisa diajukan setelahnya. Batasnya 1 tahun ke belakang dan 1 tahun ke depan.
 - Pengajuan memakai alur di [13-persetujuan.md](13-persetujuan.md) dengan `subject_type: leave_request`. Staff dan HR memilih kepala divisinya sendiri atau admin yang aktif. Pengajuan kepala divisi diputuskan admin. Admin tidak mengajukan.
+- Kepala divisi yang pindah divisi, diturunkan, atau dinonaktifkan tidak bisa lagi memutuskan cuti dan izin divisi lamanya. Pengajuan yang masih menunggu dialihkan ke kepala divisi itu atau admin, baik perubahannya lewat `PATCH /users/{id}` maupun `PATCH /hris/employees/{id}`.
 - Keputusan dan pembatalan dilakukan lewat endpoint persetujuan. Status cuti berubah di transaksi yang sama.
 - Tanggal yang bertabrakan dengan pengajuan sendiri yang masih menunggu atau sudah disetujui ditolak.
 - Jatah cuti 12 hari kalender per orang per tahun (1 Januari sampai 31 Desember). Hanya `annual` yang mengurangi jatah; izin sakit dan izin keperluan lain tidak.
@@ -66,6 +67,7 @@ Isi Beranda:
 - [ ] HRIS-09: Cuti tahunan dibatasi 12 hari per tahun, dan jatah kembali saat pengajuan ditolak atau dibatalkan.
 - [ ] HRIS-10: Penyetuju cuti dan izin hanya kepala divisi pengaju atau admin.
 - [ ] HRIS-11: Peran, divisi, dan status akun diperiksa ulang saat pengajuan disimpan.
+- [ ] HRIS-12: Cuti dan izin yang masih menunggu dialihkan ke kepala divisi pengaju atau admin saat penyetujunya pindah divisi.
 - [ ] PROF-01: User mengganti foto profilnya sendiri dan foto lama dihapus dari penyimpanan.
 - [ ] PROF-02: User menghapus foto profilnya sendiri.
 - [ ] PROF-03: Foto yang bukan gambar, terlalu besar, atau terdeteksi virus ditolak.

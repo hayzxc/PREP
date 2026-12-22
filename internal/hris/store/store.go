@@ -128,7 +128,7 @@ func (s *Store) GetEmployee(ctx context.Context, userID uuid.UUID) (EmployeeRow,
 func (s *Store) GetEmployeeForUpdate(ctx context.Context, userID uuid.UUID) (EmployeeRow, error) {
 	// The profile is read in a second statement: after waiting for the lock, the first one still sees joined rows from its old snapshot.
 	var locked uuid.UUID
-	if err := s.db.QueryRow(ctx, `select id from users where id = $1 for update`, userID).Scan(&locked); err != nil {
+	if err := s.db.QueryRow(ctx, `select id from users where id = $1 for no key update`, userID).Scan(&locked); err != nil {
 		return EmployeeRow{}, err
 	}
 	return s.GetEmployee(ctx, locked)

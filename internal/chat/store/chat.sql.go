@@ -263,7 +263,7 @@ const getUsersForShare = `-- name: GetUsersForShare :many
 select id, division_id, role, is_active
 from users
 where id = any($1::uuid[])
-order by id
+order by (role = 'admin' and is_active) desc, id
 for share
 `
 

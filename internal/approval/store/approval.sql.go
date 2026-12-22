@@ -13,7 +13,7 @@ import (
 )
 
 const getApproval = `-- name: GetApproval :one
-select id, requester_id, approver_id, subject_type, subject_id, title, description, status, decided_by, decided_at, created_at
+select id, requester_id, approver_id, subject_type, subject_id, title, description, status, decided_by, decided_at, created_at, approver_division_id
 from approvals
 where id = $1
 `
@@ -33,12 +33,13 @@ func (q *Queries) GetApproval(ctx context.Context, id uuid.UUID) (Approval, erro
 		&i.DecidedBy,
 		&i.DecidedAt,
 		&i.CreatedAt,
+		&i.ApproverDivisionID,
 	)
 	return i, err
 }
 
 const getApprovalForUpdate = `-- name: GetApprovalForUpdate :one
-select id, requester_id, approver_id, subject_type, subject_id, title, description, status, decided_by, decided_at, created_at
+select id, requester_id, approver_id, subject_type, subject_id, title, description, status, decided_by, decided_at, created_at, approver_division_id
 from approvals
 where id = $1
 for update
@@ -59,25 +60,27 @@ func (q *Queries) GetApprovalForUpdate(ctx context.Context, id uuid.UUID) (Appro
 		&i.DecidedBy,
 		&i.DecidedAt,
 		&i.CreatedAt,
+		&i.ApproverDivisionID,
 	)
 	return i, err
 }
 
 const insertApproval = `-- name: InsertApproval :one
-insert into approvals (id, requester_id, approver_id, subject_type, subject_id, title, description)
-values ($1, $2, $3, $4, $5, $6, $7)
+insert into approvals (id, requester_id, approver_id, approver_division_id, subject_type, subject_id, title, description)
+values ($1, $2, $3, $4, $5, $6, $7, $8)
 on conflict (subject_type, subject_id) where status = 'pending' do nothing
-returning id, requester_id, approver_id, subject_type, subject_id, title, description, status, decided_by, decided_at, created_at
+returning id, requester_id, approver_id, subject_type, subject_id, title, description, status, decided_by, decided_at, created_at, approver_division_id
 `
 
 type InsertApprovalParams struct {
-	ID          uuid.UUID
-	RequesterID uuid.UUID
-	ApproverID  *uuid.UUID
-	SubjectType string
-	SubjectID   *uuid.UUID
-	Title       string
-	Description *string
+	ID                 uuid.UUID
+	RequesterID        uuid.UUID
+	ApproverID         *uuid.UUID
+	ApproverDivisionID *uuid.UUID
+	SubjectType        string
+	SubjectID          *uuid.UUID
+	Title              string
+	Description        *string
 }
 
 func (q *Queries) InsertApproval(ctx context.Context, arg InsertApprovalParams) (Approval, error) {
@@ -85,6 +88,7 @@ func (q *Queries) InsertApproval(ctx context.Context, arg InsertApprovalParams) 
 		arg.ID,
 		arg.RequesterID,
 		arg.ApproverID,
+		arg.ApproverDivisionID,
 		arg.SubjectType,
 		arg.SubjectID,
 		arg.Title,
@@ -103,6 +107,7 @@ func (q *Queries) InsertApproval(ctx context.Context, arg InsertApprovalParams) 
 		&i.DecidedBy,
 		&i.DecidedAt,
 		&i.CreatedAt,
+		&i.ApproverDivisionID,
 	)
 	return i, err
 }
@@ -131,55 +136,34 @@ func (q *Queries) InsertHistory(ctx context.Context, arg InsertHistoryParams) er
 	return err
 }
 
-const listActiveAdminIDs = `-- name: ListActiveAdminIDs :many
-select id
-from users
-where role = 'admin' and is_active
-order by id
-`
-
-func (q *Queries) ListActiveAdminIDs(ctx context.Context) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, listActiveAdminIDs)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []uuid.UUID
-	for rows.Next() {
-		var id uuid.UUID
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listForApprover = `-- name: ListForApprover :many
-select id, requester_id, approver_id, subject_type, subject_id, title, description, status, decided_by, decided_at, created_at
+select id, requester_id, approver_id, subject_type, subject_id, title, description, status, decided_by, decided_at, created_at, approver_division_id
 from approvals a
 where a.requester_id <> $1
   and (a.status = 'pending') = $2::boolean
   and (
     a.decided_by = $1
-    or (a.approver_id = $1 and $3::text in ('head', 'admin'))
-    or (a.approver_id is null and $3::text = 'admin')
+    or ($3::text = 'admin' and (a.approver_id is null or a.approver_id = $1))
+    or ($3::text = 'head' and a.approver_id = $1 and a.approver_division_id is null)
+    or (
+      $3::text = 'head'
+      and a.approver_division_id = $4::uuid
+      and (a.approver_id is null or a.approver_id = $1)
+    )
   )
   and (
-    $4::timestamptz is null
-    or (a.created_at, a.id) < ($4::timestamptz, $5::uuid)
+    $5::timestamptz is null
+    or (a.created_at, a.id) < ($5::timestamptz, $6::uuid)
   )
 order by a.created_at desc, a.id desc
-limit $6
+limit $7
 `
 
 type ListForApproverParams struct {
 	UserID          uuid.UUID
 	Pending         bool
 	Role            string
+	DivisionID      *uuid.UUID
 	BeforeCreatedAt *time.Time
 	BeforeID        *uuid.UUID
 	PageSize        int32
@@ -190,6 +174,7 @@ func (q *Queries) ListForApprover(ctx context.Context, arg ListForApproverParams
 		arg.UserID,
 		arg.Pending,
 		arg.Role,
+		arg.DivisionID,
 		arg.BeforeCreatedAt,
 		arg.BeforeID,
 		arg.PageSize,
@@ -213,6 +198,7 @@ func (q *Queries) ListForApprover(ctx context.Context, arg ListForApproverParams
 			&i.DecidedBy,
 			&i.DecidedAt,
 			&i.CreatedAt,
+			&i.ApproverDivisionID,
 		); err != nil {
 			return nil, err
 		}
@@ -270,8 +256,41 @@ func (q *Queries) ListHistory(ctx context.Context, approvalID uuid.UUID) ([]List
 	return items, nil
 }
 
+const listOpenApproverIDs = `-- name: ListOpenApproverIDs :many
+select id
+from users
+where is_active and id <> $1
+  and (role = 'admin' or (role = 'head' and division_id = $2::uuid))
+order by id
+`
+
+type ListOpenApproverIDsParams struct {
+	RequesterID uuid.UUID
+	DivisionID  *uuid.UUID
+}
+
+func (q *Queries) ListOpenApproverIDs(ctx context.Context, arg ListOpenApproverIDsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listOpenApproverIDs, arg.RequesterID, arg.DivisionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRequested = `-- name: ListRequested :many
-select id, requester_id, approver_id, subject_type, subject_id, title, description, status, decided_by, decided_at, created_at
+select id, requester_id, approver_id, subject_type, subject_id, title, description, status, decided_by, decided_at, created_at, approver_division_id
 from approvals a
 where a.requester_id = $1
   and (
@@ -315,6 +334,55 @@ func (q *Queries) ListRequested(ctx context.Context, arg ListRequestedParams) ([
 			&i.DecidedBy,
 			&i.DecidedAt,
 			&i.CreatedAt,
+			&i.ApproverDivisionID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockApprovalUsers = `-- name: LockApprovalUsers :many
+select u.id, u.role, u.division_id, u.is_active
+from users u
+where u.id = $1
+  or u.id = (select a.requester_id from approvals a where a.id = $2)
+  or u.id = (select a.approver_id from approvals a where a.id = $2)
+  or (u.role = 'admin' and u.is_active)
+order by (u.role = 'admin' and u.is_active) desc, u.id
+for share of u
+`
+
+type LockApprovalUsersParams struct {
+	ActorID    uuid.UUID
+	ApprovalID uuid.UUID
+}
+
+type LockApprovalUsersRow struct {
+	ID         uuid.UUID
+	Role       string
+	DivisionID *uuid.UUID
+	IsActive   bool
+}
+
+func (q *Queries) LockApprovalUsers(ctx context.Context, arg LockApprovalUsersParams) ([]LockApprovalUsersRow, error) {
+	rows, err := q.db.Query(ctx, lockApprovalUsers, arg.ActorID, arg.ApprovalID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LockApprovalUsersRow
+	for rows.Next() {
+		var i LockApprovalUsersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Role,
+			&i.DivisionID,
+			&i.IsActive,
 		); err != nil {
 			return nil, err
 		}
@@ -346,42 +414,38 @@ func (q *Queries) LockApproverCandidate(ctx context.Context, id uuid.UUID) (Lock
 	return i, err
 }
 
-const lockDecisionUsers = `-- name: LockDecisionUsers :many
-select u.id, u.role, u.division_id, u.is_active
+const releaseIneligibleApprover = `-- name: ReleaseIneligibleApprover :many
+update approvals a
+set approver_id = null
 from users u
-where u.id = $1
-  or u.id = (select a.requester_id from approvals a where a.id = $2)
-  or (u.role = 'admin' and u.is_active)
-order by (u.role = 'admin' and u.is_active) desc, u.id
-for share of u
+where u.id = $1::uuid and a.approver_id = u.id
+  and a.status = 'pending' and a.approver_division_id is not null
+  and not (u.is_active and (u.role = 'admin' or (u.role = 'head' and u.division_id = a.approver_division_id)))
+returning a.id, a.requester_id, a.approver_id, a.subject_type, a.subject_id, a.title, a.description, a.status, a.decided_by, a.decided_at, a.created_at, a.approver_division_id
 `
 
-type LockDecisionUsersParams struct {
-	ActorID    uuid.UUID
-	ApprovalID uuid.UUID
-}
-
-type LockDecisionUsersRow struct {
-	ID         uuid.UUID
-	Role       string
-	DivisionID *uuid.UUID
-	IsActive   bool
-}
-
-func (q *Queries) LockDecisionUsers(ctx context.Context, arg LockDecisionUsersParams) ([]LockDecisionUsersRow, error) {
-	rows, err := q.db.Query(ctx, lockDecisionUsers, arg.ActorID, arg.ApprovalID)
+func (q *Queries) ReleaseIneligibleApprover(ctx context.Context, userID uuid.UUID) ([]Approval, error) {
+	rows, err := q.db.Query(ctx, releaseIneligibleApprover, userID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []LockDecisionUsersRow
+	var items []Approval
 	for rows.Next() {
-		var i LockDecisionUsersRow
+		var i Approval
 		if err := rows.Scan(
 			&i.ID,
-			&i.Role,
-			&i.DivisionID,
-			&i.IsActive,
+			&i.RequesterID,
+			&i.ApproverID,
+			&i.SubjectType,
+			&i.SubjectID,
+			&i.Title,
+			&i.Description,
+			&i.Status,
+			&i.DecidedBy,
+			&i.DecidedAt,
+			&i.CreatedAt,
+			&i.ApproverDivisionID,
 		); err != nil {
 			return nil, err
 		}
@@ -397,7 +461,7 @@ const setCancelled = `-- name: SetCancelled :one
 update approvals
 set status = 'cancelled'
 where id = $1
-returning id, requester_id, approver_id, subject_type, subject_id, title, description, status, decided_by, decided_at, created_at
+returning id, requester_id, approver_id, subject_type, subject_id, title, description, status, decided_by, decided_at, created_at, approver_division_id
 `
 
 func (q *Queries) SetCancelled(ctx context.Context, id uuid.UUID) (Approval, error) {
@@ -415,6 +479,7 @@ func (q *Queries) SetCancelled(ctx context.Context, id uuid.UUID) (Approval, err
 		&i.DecidedBy,
 		&i.DecidedAt,
 		&i.CreatedAt,
+		&i.ApproverDivisionID,
 	)
 	return i, err
 }
@@ -423,7 +488,7 @@ const setDecision = `-- name: SetDecision :one
 update approvals
 set status = $1, decided_by = $2, decided_at = now()
 where id = $3
-returning id, requester_id, approver_id, subject_type, subject_id, title, description, status, decided_by, decided_at, created_at
+returning id, requester_id, approver_id, subject_type, subject_id, title, description, status, decided_by, decided_at, created_at, approver_division_id
 `
 
 type SetDecisionParams struct {
@@ -447,6 +512,7 @@ func (q *Queries) SetDecision(ctx context.Context, arg SetDecisionParams) (Appro
 		&i.DecidedBy,
 		&i.DecidedAt,
 		&i.CreatedAt,
+		&i.ApproverDivisionID,
 	)
 	return i, err
 }

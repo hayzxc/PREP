@@ -11,6 +11,7 @@ type ApprovalRequest struct {
 	Requester  Actor
 	ApproverID *uuid.UUID
 	// ApproverInOwnDivision limits a division head approver to the requester's division. Admins are always accepted.
+	// The approval then stays with that division: ApprovalReassigner releases it when the approver no longer qualifies.
 	ApproverInOwnDivision bool
 	SubjectType           string
 	SubjectID             uuid.UUID
@@ -37,4 +38,19 @@ type Approvals interface {
 	RequestTx(ctx context.Context, tx pgx.Tx, req ApprovalRequest) (uuid.UUID, error)
 	// Announce sends the realtime event and must be called after the transaction commits.
 	Announce(ctx context.Context, approvalID uuid.UUID) error
+}
+
+type ReassignedApproval struct {
+	ApprovalID       uuid.UUID
+	RequesterID      uuid.UUID
+	FormerApproverID uuid.UUID
+	ActorID          uuid.UUID
+	ApproverIDs      []uuid.UUID
+}
+
+type ApprovalReassigner interface {
+	// ReassignTx must be called after the user's division, role, or active status changed in the same transaction.
+	ReassignTx(ctx context.Context, tx pgx.Tx, userID, actorID uuid.UUID) ([]ReassignedApproval, error)
+	// AnnounceReassigned sends the realtime events and must be called after the transaction commits.
+	AnnounceReassigned(ctx context.Context, reassigned []ReassignedApproval)
 }

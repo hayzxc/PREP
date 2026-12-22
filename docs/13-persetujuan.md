@@ -11,7 +11,10 @@ Satu alur persetujuan untuk semua modul. Pengajuan umum dibuat dari halaman Pers
 - Admin tidak membuat pengajuan.
 - Menu Persetujuan hanya tampil untuk admin dan kepala divisi. Staff dan HR mengajukan cuti dan izin dari halaman Cuti & Izin.
 - Tidak ada yang bisa memutuskan pengajuannya sendiri.
-- Penyetuju yang perannya berubah menjadi staff tidak bisa lagi memutuskan. Pengaju bisa membatalkan lalu mengajukan ulang, juga saat penyetujunya dinonaktifkan.
+- Pengajuan umum tetap pada penyetuju yang dipilih. Jika perannya berubah menjadi staff atau HR, atau akunnya dinonaktifkan, ia tidak bisa lagi memutuskan; pengaju bisa membatalkan lalu mengajukan ulang.
+- Pengajuan dengan `ApproverInOwnDivision` dari staff dan HR menyimpan divisi pengaju di `approver_division_id`. Jika penyetujunya pindah divisi, turun menjadi staff atau HR, atau dinonaktifkan, pengajuan yang masih menunggu dialihkan di transaksi yang sama: `approver_id` dikosongkan, lalu admin aktif mana pun atau kepala aktif divisi itu bisa memutuskan, termasuk kepala yang diangkat kemudian. Penyetuju yang naik menjadi admin tetap memegang pengajuannya.
+- Kepala yang diangkat setelah pengalihan melihat pengajuan itu di kotak masuknya, tetapi tidak mendapat notifikasi.
+- Pengalihan dicatat di riwayat sebagai `pending` ke `pending` dengan pelaku pengubah akun, dan para pemutus baru mendapat notifikasi. Pengajuan yang sudah final tidak berubah.
 - Setiap perubahan ditulis ke `approval_history` dan membuat notifikasi.
 
 ## Status
@@ -22,6 +25,7 @@ Satu alur persetujuan untuk semua modul. Pengajuan umum dibuat dari halaman Pers
 | `pending` | `approved` | Penyetuju | `note` opsional |
 | `pending` | `rejected` | Penyetuju | `note` wajib |
 | `pending` | `cancelled` | Pengaju | |
+| `pending` | `pending` | Pengubah akun penyetuju | Pengalihan otomatis, `note` diisi sistem |
 
 Selain `pending`, semua status bersifat final. Perubahan lain ditolak dengan 409.
 
@@ -50,3 +54,4 @@ Satu data hanya boleh punya satu pengajuan `pending`. `POST /approvals` hanya me
 - [ ] APPR-08: Penyetuju mendapat notifikasi pengajuan, pengaju mendapat notifikasi keputusan.
 - [ ] APPR-09: Pengaju bisa membatalkan pengajuan yang masih menunggu.
 - [ ] APPR-10: Modul lain bisa memakai persetujuan dan menjalankan efeknya dalam transaksi yang sama.
+- [ ] APPR-11: Pengajuan berdivisi yang masih menunggu dialihkan ke kepala divisi itu atau admin saat penyetujunya pindah divisi, diturunkan, atau dinonaktifkan.

@@ -93,7 +93,7 @@ func TestChannels_NoAnnounceWhenTransactionFails(t *testing.T) {
 func adminService(t *testing.T) (*pgxpool.Pool, *org.Service) {
 	t.Helper()
 	pool := testdb.New(t)
-	return pool, org.NewService(pool, newSpyChannels(), contract.StubEmployeeMutations{}, contract.StubPublisher{}, audit.NewService(pool))
+	return pool, org.NewService(pool, newSpyChannels(), contract.StubEmployeeMutations{}, contract.StubApprovalReassigner{}, contract.StubPublisher{}, audit.NewService(pool))
 }
 
 func requireForbidden(t *testing.T, err error) {

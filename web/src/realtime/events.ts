@@ -106,7 +106,7 @@ export function handleServerEvent(event: ServerEvent, client: QueryClient, selfI
       invalidate(client, hrisQueryKeys.allLeaves)
       invalidate(client, hrisQueryKeys.summary)
       const { actor_id: actorId, approval_id: approvalId, requester_id: requesterId, status } = event.data
-      if (actorId === selfId || (requesterId !== selfId && status !== 'cancelled')) {
+      if (status === 'pending' || actorId === selfId || (requesterId !== selfId && status !== 'cancelled')) {
         return
       }
       invalidate(client, queryKeys.notifications)

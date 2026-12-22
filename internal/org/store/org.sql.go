@@ -119,7 +119,7 @@ const getUserForUpdate = `-- name: GetUserForUpdate :one
 select id, name, email, role, division_id, is_active, created_at, avatar_id
 from users
 where id = $1
-for update
+for no key update
 `
 
 type GetUserForUpdateRow struct {
@@ -227,7 +227,7 @@ select id
 from users
 where role = 'admin' and is_active
 order by id
-for update
+for no key update
 `
 
 func (q *Queries) LockActiveAdmins(ctx context.Context) ([]uuid.UUID, error) {

@@ -9,7 +9,7 @@ import { useNavStore } from '@/stores/nav'
 import { ApprovalDetail } from './ApprovalDetail'
 import { ApprovalStatusBadge } from './ApprovalStatusBadge'
 import { CreateApprovalDialog } from './CreateApprovalDialog'
-import { canRequestApproval, scopesFor } from './permissions'
+import { approverLabel, canRequestApproval, scopesFor } from './permissions'
 
 const scopeLabels: Record<ApprovalScope, string> = {
   inbox: 'Perlu diputuskan',
@@ -89,7 +89,7 @@ export function ApprovalsPage({ me }: { me: Profile }) {
                   </div>
                   <p className="truncate text-xs text-muted-foreground">
                     {scope === 'mine'
-                      ? `Kepada ${approval.approver_id === null ? 'Admin' : nameOf(approval.approver_id)}`
+                      ? `Kepada ${approverLabel(approval, approval.decided_by, nameOf)}`
                       : `Dari ${nameOf(approval.requester_id)}`}
                     {' - '}
                     {formatDateTime(approval.created_at)}

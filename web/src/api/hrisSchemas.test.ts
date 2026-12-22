@@ -136,6 +136,7 @@ describe('validasi skema HRIS', () => {
           review_note: null,
           approval_id: ids.file,
           approver_id: ids.third,
+          approver_division_id: null,
           created_at: '2026-12-15T03:00:00Z',
         },
       ],
