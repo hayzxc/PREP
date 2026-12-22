@@ -76,9 +76,10 @@ type Conversation struct {
 }
 
 type FileRef struct {
-	ID           uuid.UUID `json:"id"`
-	OriginalName string    `json:"original_name"`
-	SizeBytes    int64     `json:"size_bytes"`
+	ID           uuid.UUID  `json:"id"`
+	OriginalName string     `json:"original_name"`
+	SizeBytes    int64      `json:"size_bytes"`
+	RevokedAt    *time.Time `json:"revoked_at"`
 }
 
 type Message struct {
@@ -631,7 +632,7 @@ type fileAccess struct {
 }
 
 func (f fileAccess) visibleTo(reader uuid.UUID) bool {
-	return f.ownerID == reader || !slices.Contains(f.revokedFor, reader)
+	return f.ownerID == reader || (f.ref.RevokedAt == nil && !slices.Contains(f.revokedFor, reader))
 }
 
 type storedMessage struct {
@@ -665,8 +666,13 @@ func loadStored(ctx context.Context, q *store.Queries, rows []store.Message) ([]
 	}
 	files := make(map[int64][]fileAccess, len(fileRows))
 	for _, f := range fileRows {
+		var revokedAt *time.Time
+		if f.RevokedAt != nil {
+			utc := f.RevokedAt.UTC()
+			revokedAt = &utc
+		}
 		files[f.MessageID] = append(files[f.MessageID], fileAccess{
-			ref:        FileRef{ID: f.ID, OriginalName: f.OriginalName, SizeBytes: f.SizeBytes},
+			ref:        FileRef{ID: f.ID, OriginalName: f.OriginalName, SizeBytes: f.SizeBytes, RevokedAt: revokedAt},
 			ownerID:    f.OwnerID,
 			revokedFor: f.RevokedFor,
 		})
@@ -854,17 +860,18 @@ func (s *Service) broadcast(ctx context.Context, id int64) (storedMessage, error
 	if err != nil {
 		return storedMessage{}, fmt.Errorf("announce message %d: list members: %w", id, err)
 	}
-	full := make([]uuid.UUID, 0, len(members))
+	shared := sm.viewFor(uuid.Nil)
+	same := make([]uuid.UUID, 0, len(members))
 	for _, member := range members {
 		view := sm.viewFor(member)
-		if len(view.Files) == len(sm.files) {
-			full = append(full, member)
+		if slices.Equal(view.Files, shared.Files) {
+			same = append(same, member)
 			continue
 		}
 		s.publisher.ToUsers(ctx, []uuid.UUID{member}, EventMessageNew, view)
 	}
-	if len(full) > 0 {
-		s.publisher.ToUsers(ctx, full, EventMessageNew, sm.viewFor(uuid.Nil))
+	if len(same) > 0 {
+		s.publisher.ToUsers(ctx, same, EventMessageNew, shared)
 	}
 	return sm, nil
 }

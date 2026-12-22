@@ -56,7 +56,7 @@ boleh_unduh(user, file) =
 - Pindah divisi atau menjadi admin mengeluarkan user dari semua channel divisi lamanya.
 - Lampiran tugas boleh ditambahkan oleh admin, kepala divisi tugas itu, dan staff penerimanya selama status penerima itu belum `done` atau `cancelled`.
 - Pencabutan file hanya oleh pemiliknya. Pencabutan tidak menghapus objek di penyimpanan.
-- Penerima yang aksesnya dicabut tidak lagi melihat file itu (nama, ukuran, ID) di pesan DM-nya. Pengirim tetap melihatnya.
+- Penerima yang aksesnya dicabut tidak lagi melihat file itu (nama, ukuran, ID) di pesan DM-nya. Pengirim tetap melihatnya. File yang dicabut seluruhnya hanya dikirim ke pemiliknya, dengan `revoked_at` terisi.
 - Unduhan dan upgrade WebSocket yang datang dari situs lain (`Sec-Fetch-Site: cross-site`) ditolak.
 - Staff hanya melihat baris penugasan dan riwayat miliknya sendiri pada tugas yang sama; komentar dan lampiran terlihat semua penerima.
 - Tugas yang semua penerimanya sudah `done` atau `cancelled` tidak bisa diubah lagi dan tidak bisa diberi lampiran baru (403). Komentar tetap boleh.

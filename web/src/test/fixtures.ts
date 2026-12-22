@@ -1,4 +1,4 @@
-import type { Message } from '@/api/schemas'
+import type { Message, MessageFile, UploadResult } from '@/api/schemas'
 
 export const ids = {
   self: '7c9e6679-7425-40de-944b-e07fc1f90ae7',
@@ -10,6 +10,25 @@ export const ids = {
   otherDivision: 'b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e',
   task: 'c3d4e5f6-a7b8-4c9d-8e1f-2a3b4c5d6e7f',
   file: 'd4e5f6a7-b8c9-4d0e-9f2a-3b4c5d6e7f80',
+}
+
+export function makeMessageFile(overrides: Partial<MessageFile> = {}): MessageFile {
+  return { id: ids.file, original_name: 'laporan.pdf', size_bytes: 2048, revoked_at: null, ...overrides }
+}
+
+export function makeUploadResult(): UploadResult {
+  return {
+    file: {
+      id: ids.file,
+      owner_id: ids.self,
+      original_name: 'laporan.pdf',
+      size_bytes: 3,
+      mime_type: 'application/pdf',
+      created_at: '2026-12-14T04:00:00Z',
+      revoked_at: null,
+    },
+    message_ids: [1, 2],
+  }
 }
 
 export function makeMessage(id: number, overrides: Partial<Message> = {}): Message {

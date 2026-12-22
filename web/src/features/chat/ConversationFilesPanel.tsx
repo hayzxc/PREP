@@ -9,6 +9,7 @@ import {
   ContextMenuTrigger,
 } from '@/components/ui/context-menu'
 import { FileMenuItems } from '@/features/files/FileMenuItems'
+import { RevokedBadge } from '@/features/files/RevokedBadge'
 import { openContextMenuFrom } from '@/lib/contextMenu'
 import { formatBytes, formatDateTime } from '@/lib/format'
 import { sharedFiles } from './messages'
@@ -73,6 +74,7 @@ export function ConversationFilesPanel({
                         <p className="truncate text-xs text-muted-foreground">
                           {own ? 'Anda' : nameOf(message.sender_id)} - {formatBytes(file.size_bytes)} - {formatDateTime(message.created_at)}
                         </p>
+                        <RevokedBadge file={file} />
                       </div>
                       <Button
                         size="icon-xs"

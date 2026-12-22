@@ -7,21 +7,9 @@ import { createAppQueryClient } from '@/api/queries'
 import type { Conversation, Message, Profile } from '@/api/schemas'
 import { useChatStore } from '@/stores/chat'
 import { useNavStore } from '@/stores/nav'
-import { ids, makeMessage } from '@/test/fixtures'
+import { ids, makeMessage, makeMessageFile } from '@/test/fixtures'
+import { SilentResizeObserver } from '@/test/resizeObserver'
 import { ConversationView } from './ConversationView'
-
-class SilentResizeObserver {
-  observed = 0
-  observe(): void {
-    this.observed += 1
-  }
-  unobserve(): void {
-    this.observed -= 1
-  }
-  disconnect(): void {
-    this.observed = 0
-  }
-}
 
 const me: Profile = { id: ids.self, name: 'Sari', email: 'sari@kantor.test', role: 'staff', division_id: ids.division }
 const conversation: Conversation = {
@@ -36,7 +24,7 @@ const conversation: Conversation = {
   unread_count: 0,
   created_at: '2026-12-14T04:00:00Z',
 }
-const file = { id: ids.file, original_name: 'laporan.pdf', size_bytes: 2048 }
+const file = makeMessageFile()
 
 let requests: ApiRequest[] = []
 
@@ -127,6 +115,32 @@ describe('CHAT-06: Klik kanan pada pesan membuka menu balas, salin, dan kelola f
     expect(menuLabels()).toEqual(['Balas', 'Unduh', 'Status unduh dan akses'])
   })
 
+  it('file yang dicabut tetap bertanda dan bisa dikelola pemilik setelah dimuat ulang', async () => {
+    const revoked = makeMessageFile({ revoked_at: '2026-12-15T02:00:00Z' })
+    setTransportForTest(() =>
+      Promise.resolve({
+        status: 200,
+        body: { items: [makeMessage(1, { body: '', sender_id: ids.self, files: [revoked] })], next_before: null },
+      }),
+    )
+    render(
+      <QueryClientProvider client={createAppQueryClient()}>
+        <ConversationView conversation={conversation} me={me} byId={new Map()} nameOf={() => 'Budi'} />
+      </QueryClientProvider>,
+    )
+    expect(await screen.findByText('Akses dicabut')).toBeTruthy()
+    expect(screen.queryByText('File tidak lagi tersedia.')).toBeNull()
+    fireEvent.contextMenu(screen.getByText('laporan.pdf'))
+    expect(menuLabels()).toEqual(['Balas', 'Unduh', 'Status unduh dan akses'])
+    await userEvent.keyboard('{Escape}')
+
+    await userEvent.click(screen.getByRole('button', { name: 'File' }))
+    const panel = screen.getByRole('complementary', { name: 'File di percakapan' })
+    expect(within(panel).getByText('Akses dicabut')).toBeTruthy()
+    fireEvent.contextMenu(within(panel).getByText('laporan.pdf'))
+    expect(menuLabels()).toEqual(['Unduh', 'Status unduh dan akses', 'Lihat di chat'])
+  })
+
   it('balas pesan yang sama dua kali tetap memindahkan fokus ke kolom pesan', async () => {
     show([makeMessage(1)])
     for (let round = 0; round < 2; round += 1) {
@@ -147,7 +161,7 @@ describe('CHAT-06: Klik kanan pada pesan membuka menu balas, salin, dan kelola f
 
 describe('CHAT-07: Panel File menampilkan file dari pesan percakapan yang sudah dimuat', () => {
   it('urut dari yang terbaru dengan menu kelola file', async () => {
-    const newer = { id: ids.task, original_name: 'foto.png', size_bytes: 10 }
+    const newer = makeMessageFile({ id: ids.task, original_name: 'foto.png', size_bytes: 10 })
     show([makeMessage(1, { files: [file] }), makeMessage(2, { sender_id: ids.self, files: [newer] })])
     await userEvent.click(screen.getByRole('button', { name: 'File' }))
     const panel = screen.getByRole('complementary', { name: 'File di percakapan' })

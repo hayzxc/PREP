@@ -1,16 +1,14 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { DownloadIcon, FileIcon, InfoIcon } from 'lucide-react'
-import type { FileRef } from '@/api/schemas'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { formatBytes } from '@/lib/format'
-import { useChatStore } from '@/stores/chat'
 import { useNavStore } from '@/stores/nav'
 import { downloadFile } from './actions'
+import type { ListedFile } from './revoked'
+import { RevokedBadge } from './RevokedBadge'
 
-export function FileChip({ file }: { file: FileRef }) {
+export function FileChip({ file }: { file: ListedFile }) {
   const client = useQueryClient()
-  const revoked = useChatStore((state) => state.revokedFiles[file.id] === true)
   const openFile = useNavStore((state) => state.openFile)
 
   return (
@@ -19,7 +17,7 @@ export function FileChip({ file }: { file: FileRef }) {
       <span className="min-w-0 flex-1 truncate" title={file.original_name}>
         {file.original_name}
       </span>
-      {revoked ? <Badge variant="destructive">Akses dicabut</Badge> : null}
+      <RevokedBadge file={file} />
       <span className="shrink-0 text-xs text-muted-foreground">{formatBytes(file.size_bytes)}</span>
       <Button
         size="icon-xs"

@@ -89,6 +89,9 @@ export const fileRefSchema = z.object({
 })
 export type FileRef = z.infer<typeof fileRefSchema>
 
+export const messageFileSchema = fileRefSchema.extend({ revoked_at: timestamp.nullable() })
+export type MessageFile = z.infer<typeof messageFileSchema>
+
 export const messageSchema = z.object({
   id: messageId,
   conversation_id: id,
@@ -99,7 +102,7 @@ export const messageSchema = z.object({
     .transform((body) => body ?? ''),
   reply_to: messageId.nullable(),
   client_msg_id: id,
-  files: list(fileRefSchema),
+  files: list(messageFileSchema),
   created_at: timestamp,
 })
 export type Message = z.infer<typeof messageSchema>

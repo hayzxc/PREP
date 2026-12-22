@@ -141,7 +141,7 @@ Objek pesan:
   "body": "teks",
   "reply_to": null,
   "client_msg_id": "uuid",
-  "files": [{ "id": "uuid", "original_name": "laporan.pdf", "size_bytes": 12345 }],
+  "files": [{ "id": "uuid", "original_name": "laporan.pdf", "size_bytes": 12345, "revoked_at": null }],
   "created_at": "2026-12-14T04:56:00Z"
 }
 ```

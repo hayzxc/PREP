@@ -1,16 +1,15 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { BanIcon, DownloadIcon, InfoIcon } from 'lucide-react'
 import { describeError } from '@/api/errors'
-import type { FileRef } from '@/api/schemas'
 import { ContextMenuItem, ContextMenuLabel } from '@/components/ui/context-menu'
-import { useChatStore } from '@/stores/chat'
 import { useNavStore } from '@/stores/nav'
 import { toastError, toastInfo } from '@/stores/toast'
 import { confirmRevokeAll, downloadFile, revokeAllAccess } from './actions'
+import { useFileRevoked, type ListedFile } from './revoked'
 
-export function FileMenuItems({ file, own }: { file: FileRef; own: boolean }) {
+export function FileMenuItems({ file, own }: { file: ListedFile; own: boolean }) {
   const client = useQueryClient()
-  const revoked = useChatStore((state) => state.revokedFiles[file.id] === true)
+  const revoked = useFileRevoked(file)
   const openFile = useNavStore((state) => state.openFile)
 
   function revoke() {

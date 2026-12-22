@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { ids } from '@/test/fixtures'
+import { ids, makeMessage, makeMessageFile } from '@/test/fixtures'
 import {
   auditPageSchema,
   conversationListSchema,
@@ -49,6 +49,15 @@ describe('validasi skema respons', () => {
     })
     expect(parsed.body).toBe('')
     expect(parsed.files).toEqual([])
+  })
+
+  it('file di pesan wajib memuat revoked_at berisi waktu atau null', () => {
+    const parse = (revokedAt: string | null) =>
+      messageSchema.parse(makeMessage(1, { files: [makeMessageFile({ revoked_at: revokedAt })] })).files[0]?.revoked_at
+    expect(parse(null)).toBeNull()
+    expect(parse('2026-12-15T02:00:00Z')).toBe('2026-12-15T02:00:00Z')
+    const withoutField = { id: ids.file, original_name: 'a.pdf', size_bytes: 10 }
+    expect(messageSchema.safeParse({ ...makeMessage(1), files: [withoutField] }).success).toBe(false)
   })
 
   it('menolak pesan dengan waktu bukan RFC 3339', () => {

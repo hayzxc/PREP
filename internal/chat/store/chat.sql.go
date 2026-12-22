@@ -680,6 +680,7 @@ select
   f.original_name,
   f.size_bytes,
   f.owner_id,
+  f.revoked_at,
   coalesce(
     array_agg(fr.user_id) filter (where fr.user_id is not null),
     '{}'
@@ -688,7 +689,6 @@ from message_files mf
 join files f on f.id = mf.file_id
 left join file_recipients fr on fr.file_id = f.id and fr.revoked_at is not null
 where mf.message_id = any($1::bigint[])
-  and f.revoked_at is null
 group by mf.message_id, f.id
 order by mf.message_id, f.created_at, f.id
 `
@@ -699,6 +699,7 @@ type ListMessageFilesRow struct {
 	OriginalName string
 	SizeBytes    int64
 	OwnerID      uuid.UUID
+	RevokedAt    *time.Time
 	RevokedFor   []uuid.UUID
 }
 
@@ -717,6 +718,7 @@ func (q *Queries) ListMessageFiles(ctx context.Context, messageIds []int64) ([]L
 			&i.OriginalName,
 			&i.SizeBytes,
 			&i.OwnerID,
+			&i.RevokedAt,
 			&i.RevokedFor,
 		); err != nil {
 			return nil, err

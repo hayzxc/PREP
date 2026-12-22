@@ -1,4 +1,4 @@
-import type { FileRef, Message } from '@/api/schemas'
+import type { Message, MessageFile } from '@/api/schemas'
 
 export interface PendingMessage {
   clientMsgId: string
@@ -39,7 +39,7 @@ export function settlePending(
 }
 
 export interface SharedFile {
-  file: FileRef
+  file: MessageFile
   message: Message
 }
 

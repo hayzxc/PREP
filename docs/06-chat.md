@@ -11,7 +11,7 @@ Terkait: [03-database.md](03-database.md), [04-api.md](04-api.md), [05-hak-akses
 - Balasan (`reply_to`) harus menunjuk pesan di percakapan yang sama.
 - Mention ditulis di `body` sebagai `<@USER_ID>` (UUID user). Klien menampilkannya sebagai nama. Mention hanya berlaku untuk anggota percakapan dan membuat notifikasi `mention`.
 - Isi pesan dirender sebagai teks, bukan HTML.
-- Klik kanan pada pesan (atau tombol opsi pesan) membuka menu: balas, salin teks, dan untuk tiap file unduh serta info. Pengirim file juga bisa melihat status unduh dan mencabut semua akses.
+- Klik kanan pada pesan (atau tombol opsi pesan) membuka menu: balas, salin teks, dan untuk tiap file unduh serta info. Pengirim file juga bisa melihat status unduh dan mencabut semua akses. File yang aksesnya sudah dicabut seluruhnya tetap tampil untuk pengirimnya dengan tanda "Akses dicabut".
 - Panel File di percakapan menampilkan file dari pesan yang sudah dimuat. File di pesan lebih lama muncul setelah pesan itu dimuat.
 - Pesan tampil sebagai bubble: pesan sendiri di kanan, pesan orang lain di kiri. Nama pengirim hanya tampil di pesan pertama dari rangkaian pesan orang yang sama, bersama foto profilnya.
 - Status dibaca memakai `last_read_message_id` per anggota.
