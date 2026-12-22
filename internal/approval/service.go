@@ -412,7 +412,7 @@ type DecisionInput struct {
 }
 
 func (s *Service) Decide(ctx context.Context, actor contract.Actor, id uuid.UUID, in DecisionInput) (Detail, error) {
-	check := func(row store.Approval) error {
+	check := func(actor contract.Actor, row store.Approval) error {
 		if !isApprover(actor, row) {
 			return platform.ErrForbidden
 		}
@@ -432,7 +432,7 @@ func (s *Service) Decide(ctx context.Context, actor contract.Actor, id uuid.UUID
 }
 
 func (s *Service) Cancel(ctx context.Context, actor contract.Actor, id uuid.UUID) (Detail, error) {
-	return s.closeApproval(ctx, actor, id, StatusCancelled, nil, func(row store.Approval) error {
+	return s.closeApproval(ctx, actor, id, StatusCancelled, nil, func(actor contract.Actor, row store.Approval) error {
 		if row.RequesterID != actor.ID {
 			return platform.ErrForbidden
 		}
@@ -440,18 +440,24 @@ func (s *Service) Cancel(ctx context.Context, actor contract.Actor, id uuid.UUID
 	})
 }
 
-func (s *Service) closeApproval(ctx context.Context, actor contract.Actor, id uuid.UUID, status string, note *string, check func(store.Approval) error) (Detail, error) {
+func (s *Service) closeApproval(ctx context.Context, actor contract.Actor, id uuid.UUID, status string, note *string, check func(contract.Actor, store.Approval) error) (Detail, error) {
 	var row store.Approval
 	var approvers []uuid.UUID
 	var event updatedEvent
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
+		if status != StatusCancelled {
+			var err error
+			if actor, err = lockDecider(ctx, q, actor, id); err != nil {
+				return err
+			}
+		}
 		cur, err := q.GetApprovalForUpdate(ctx, id)
 		cur, err = visible(actor, cur, err)
 		if err != nil {
 			return err
 		}
-		if err := check(cur); err != nil {
+		if err := check(actor, cur); err != nil {
 			return err
 		}
 		if cur.Status != StatusPending {
@@ -496,6 +502,22 @@ func (s *Service) closeApproval(ctx context.Context, actor contract.Actor, id uu
 	}
 	s.publisher.ToUsers(ctx, append([]uuid.UUID{row.RequesterID}, approvers...), EventUpdated, event)
 	return s.detail(ctx, row)
+}
+
+// lockDecider locks active admins before other users, like org.UpdateUser, and runs before the approval is locked.
+// Changing either order can deadlock with account changes.
+func lockDecider(ctx context.Context, q *store.Queries, actor contract.Actor, approvalID uuid.UUID) (contract.Actor, error) {
+	users, err := q.LockDecisionUsers(ctx, store.LockDecisionUsersParams{ActorID: actor.ID, ApprovalID: approvalID})
+	if err != nil {
+		return contract.Actor{}, fmt.Errorf("lock approver: %w", err)
+	}
+	for _, u := range users {
+		if u.ID == actor.ID && u.IsActive {
+			actor.Role, actor.DivisionID = u.Role, u.DivisionID
+			return actor, nil
+		}
+	}
+	return contract.Actor{}, platform.ErrUnauthenticated
 }
 
 func (s *Service) runHandler(ctx context.Context, tx pgx.Tx, row store.Approval, actorID uuid.UUID, note *string) error {

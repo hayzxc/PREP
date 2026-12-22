@@ -44,6 +44,15 @@ from users
 where id = $1
 for share;
 
+-- name: LockDecisionUsers :many
+select u.id, u.role, u.division_id, u.is_active
+from users u
+where u.id = sqlc.arg(actor_id)
+  or u.id = (select a.requester_id from approvals a where a.id = sqlc.arg(approval_id))
+  or (u.role = 'admin' and u.is_active)
+order by (u.role = 'admin' and u.is_active) desc, u.id
+for share of u;
+
 -- name: ListActiveAdminIDs :many
 select id
 from users

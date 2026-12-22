@@ -346,6 +346,53 @@ func (q *Queries) LockApproverCandidate(ctx context.Context, id uuid.UUID) (Lock
 	return i, err
 }
 
+const lockDecisionUsers = `-- name: LockDecisionUsers :many
+select u.id, u.role, u.division_id, u.is_active
+from users u
+where u.id = $1
+  or u.id = (select a.requester_id from approvals a where a.id = $2)
+  or (u.role = 'admin' and u.is_active)
+order by (u.role = 'admin' and u.is_active) desc, u.id
+for share of u
+`
+
+type LockDecisionUsersParams struct {
+	ActorID    uuid.UUID
+	ApprovalID uuid.UUID
+}
+
+type LockDecisionUsersRow struct {
+	ID         uuid.UUID
+	Role       string
+	DivisionID *uuid.UUID
+	IsActive   bool
+}
+
+func (q *Queries) LockDecisionUsers(ctx context.Context, arg LockDecisionUsersParams) ([]LockDecisionUsersRow, error) {
+	rows, err := q.db.Query(ctx, lockDecisionUsers, arg.ActorID, arg.ApprovalID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LockDecisionUsersRow
+	for rows.Next() {
+		var i LockDecisionUsersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Role,
+			&i.DivisionID,
+			&i.IsActive,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const setCancelled = `-- name: SetCancelled :one
 update approvals
 set status = 'cancelled'
