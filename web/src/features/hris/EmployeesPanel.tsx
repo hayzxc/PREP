@@ -26,6 +26,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { employmentStatusLabels, formatCurrency, formatDate } from '@/lib/format'
 import { toastInfo } from '@/stores/toast'
+import { buildEmployeePatch, isMutation } from './employeePatch'
 import { managesHr } from './permissions'
 
 export function EmployeesPanel({ me }: { me: Profile }) {
@@ -191,8 +192,7 @@ function EditEmployeeDialog({
   const [effectiveDate, setEffectiveDate] = useState('')
   const [formError, setFormError] = useState<string | null>(null)
 
-  const divisionChanged = (divisionId === '' ? null : divisionId) !== employee.division_id
-  const jobChanged = (jobTitle.trim() === '' ? null : jobTitle.trim()) !== employee.job_title
+  const mutating = isMutation(employee, { divisionId, jobTitle })
 
   const mutation = useMutation({
     mutationFn: (input: UpdateEmployeeInput) => updateEmployee(employee.user_id, input),
@@ -218,26 +218,26 @@ function EditEmployeeDialog({
       return
     }
     setFormError(null)
-    const input: UpdateEmployeeInput = {
-      employee_code: employeeCode.trim() === '' ? null : employeeCode.trim(),
-      job_title: jobTitle.trim() === '' ? null : jobTitle.trim(),
-      employment_status: status,
-      division_id: divisionId === '' ? null : divisionId,
-      joined_at: joinedAt === '' ? null : joinedAt,
-      phone: phone.trim() === '' ? null : phone.trim(),
-      address: address.trim() === '' ? null : address.trim(),
-      bank_name: bankName.trim() === '' ? null : bankName.trim(),
-      bank_account: bankAccount.trim() === '' ? null : bankAccount.trim(),
-      base_salary: parsedSalary,
+    const patch = buildEmployeePatch(employee, {
+      employeeCode,
+      jobTitle,
+      status,
+      divisionId,
+      joinedAt,
+      phone,
+      address,
+      bankName,
+      bankAccount,
+      baseSalary: parsedSalary,
       allowances: parsedAllowances,
+      mutationReason,
+      effectiveDate,
+    })
+    if (Object.keys(patch).length === 0) {
+      onClose()
+      return
     }
-    if ((divisionChanged || jobChanged) && mutationReason.trim() !== '') {
-      input.mutation_reason = mutationReason.trim()
-    }
-    if ((divisionChanged || jobChanged) && effectiveDate !== '') {
-      input.effective_date = effectiveDate
-    }
-    mutation.mutate(input)
+    mutation.mutate(patch)
   }
 
   return (
@@ -391,7 +391,7 @@ function EditEmployeeDialog({
             </div>
           </div>
 
-          {divisionChanged || jobChanged ? (
+          {mutating ? (
             <div className="grid gap-3 rounded-lg border p-3 sm:grid-cols-2">
               <div className="space-y-1">
                 <Label htmlFor="emp-mut-date">Tanggal Efektif Mutasi</Label>
