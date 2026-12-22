@@ -177,16 +177,22 @@ type Notification struct {
 }
 
 type PayrollItem struct {
-	ID          uuid.UUID
-	PeriodID    uuid.UUID
-	UserID      uuid.UUID
-	BaseSalary  int64
-	Allowances  int64
-	OvertimePay int64
-	Deductions  int64
-	NetSalary   int64
-	Note        *string
-	UpdatedAt   time.Time
+	ID           uuid.UUID
+	PeriodID     uuid.UUID
+	UserID       uuid.UUID
+	BaseSalary   int64
+	Allowances   int64
+	OvertimePay  int64
+	Deductions   int64
+	NetSalary    int64
+	Note         *string
+	UpdatedAt    time.Time
+	EmployeeName *string
+	EmployeeCode *string
+	JobTitle     *string
+	DivisionName *string
+	BankName     *string
+	BankAccount  *string
 }
 
 type PayrollPeriod struct {

@@ -60,3 +60,6 @@ from users
 where role = 'admin' and is_active
 order by id
 for update;
+
+-- name: LockActor :exec
+select 1 from users where id = $1 for key share;

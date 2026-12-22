@@ -308,6 +308,30 @@ alter table users add column avatar_id uuid;
 create index on leave_requests (start_date, end_date) where status = 'approved';
 ```
 
+`00006_payroll_item_snapshots.sql`:
+
+```sql
+alter table payroll_items
+  add column employee_name text,
+  add column employee_code text,
+  add column job_title text,
+  add column division_name text,
+  add column bank_name text,
+  add column bank_account text;
+
+update payroll_items pi
+set employee_name = u.name,
+    employee_code = ep.employee_code,
+    job_title = ep.job_title,
+    division_name = d.name,
+    bank_name = ep.bank_name,
+    bank_account = ep.bank_account
+from payroll_periods pp, users u
+left join divisions d on d.id = u.division_id
+left join employee_profiles ep on ep.user_id = u.id
+where pp.id = pi.period_id and pp.status = 'finalized' and u.id = pi.user_id;
+```
+
 ## Aturan data
 
 - `conversations.is_default` menandai channel divisi otomatis. Satu divisi punya tepat satu channel otomatis; channel divisi lain adalah channel tambahan.
@@ -317,6 +341,7 @@ create index on leave_requests (start_date, end_date) where status = 'approved';
 - `file_recipients` memberi izin untuk kiriman langsung ke user. `file_downloads` hanya catatan.
 - `users.avatar_id` menentukan nama objek foto di penyimpanan (`avatar-<id>`). Nilainya berubah setiap kali foto diganti.
 - `leave_requests` terhubung ke `approvals` lewat `subject_type = 'leave_request'` dan `subject_id`.
+- Kolom salinan di `payroll_items` (nama sampai rekening) diisi saat finalisasi. `employee_name` kosong berarti salinan belum ada, sehingga data terkini yang dipakai; selain itu kolom kosong berarti datanya memang kosong saat finalisasi.
 - Nominal gaji disimpan dalam rupiah utuh (`bigint`).
 - User tidak dihapus, hanya dinonaktifkan (`is_active = false`).
 - Saat menyimpan pesan, kunci baris percakapan (`select ... for update`) dalam transaksi yang sama. Ini menjaga urutan `messages.id` per percakapan sehingga pengambilan pesan dengan `after` tidak melewatkan pesan.

@@ -48,12 +48,13 @@ type Service struct {
 	pool      *pgxpool.Pool
 	q         *store.Queries
 	channels  contract.DivisionChannels
+	mutations contract.EmployeeMutations
 	publisher contract.Publisher
 	audit     TxAuditor
 }
 
-func NewService(pool *pgxpool.Pool, channels contract.DivisionChannels, publisher contract.Publisher, audit TxAuditor) *Service {
-	return &Service{pool: pool, q: store.New(pool), channels: channels, publisher: publisher, audit: audit}
+func NewService(pool *pgxpool.Pool, channels contract.DivisionChannels, mutations contract.EmployeeMutations, publisher contract.Publisher, audit TxAuditor) *Service {
+	return &Service{pool: pool, q: store.New(pool), channels: channels, mutations: mutations, publisher: publisher, audit: audit}
 }
 
 type Division struct {
@@ -164,6 +165,10 @@ func (s *Service) RenameDivision(ctx context.Context, actor contract.Actor, id u
 	var channelID uuid.UUID
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
+		// UpdateUser locks admins before divisions, and the audit row below refers to this actor.
+		if err := q.LockActor(ctx, actor.ID); err != nil {
+			return fmt.Errorf("lock actor: %w", err)
+		}
 		cur, err := q.GetDivisionForUpdate(ctx, id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return platform.ErrNotFound
@@ -431,6 +436,17 @@ func (s *Service) UpdateUser(ctx context.Context, actor contract.Actor, id uuid.
 			changed, err = s.channels.SyncMember(ctx, tx, id, rec.DivisionID)
 			if err != nil {
 				return fmt.Errorf("sync division channel: %w", err)
+			}
+		}
+		if divisionChanged {
+			err := s.mutations.RecordDivisionChange(ctx, tx, contract.DivisionChange{
+				UserID:         id,
+				FromDivisionID: cur.DivisionID,
+				ToDivisionID:   rec.DivisionID,
+				ActorID:        actor.ID,
+			})
+			if err != nil {
+				return fmt.Errorf("record division change: %w", err)
 			}
 		}
 		return s.auditUserChanges(ctx, tx, actor.ID, cur, rec)

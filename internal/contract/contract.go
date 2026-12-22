@@ -45,6 +45,17 @@ type DivisionChannels interface {
 	AnnounceChanged(ctx context.Context, conversationIDs, alsoNotify []uuid.UUID)
 }
 
+type DivisionChange struct {
+	UserID         uuid.UUID
+	FromDivisionID *uuid.UUID
+	ToDivisionID   *uuid.UUID
+	ActorID        uuid.UUID
+}
+
+type EmployeeMutations interface {
+	RecordDivisionChange(ctx context.Context, tx pgx.Tx, change DivisionChange) error
+}
+
 type Notifier interface {
 	Notify(ctx context.Context, userIDs []uuid.UUID, kind string, payload any) error
 	NotifyTx(ctx context.Context, tx pgx.Tx, userIDs []uuid.UUID, kind string, payload any) error

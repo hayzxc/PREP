@@ -89,6 +89,7 @@ type env struct {
 	router    http.Handler
 	svc       *org.Service
 	channels  *spyChannels
+	mutations *spyMutations
 	publisher *spyPublisher
 	division  uuid.UUID
 	admin     contract.Actor
@@ -99,10 +100,10 @@ type env struct {
 func setup(t *testing.T) *env {
 	t.Helper()
 	pool := testdb.New(t)
-	e := &env{pool: pool, channels: newSpyChannels(), publisher: &spyPublisher{}}
+	e := &env{pool: pool, channels: newSpyChannels(), mutations: &spyMutations{}, publisher: &spyPublisher{}}
 	auditSvc := audit.NewService(pool)
 	authSvc := auth.NewService(pool, auditSvc)
-	e.svc = org.NewService(pool, e.channels, e.publisher, auditSvc)
+	e.svc = org.NewService(pool, e.channels, e.mutations, e.publisher, auditSvc)
 
 	r := chi.NewRouter()
 	r.Use(platform.RequireOrigin(apitest.Origin))
@@ -467,7 +468,7 @@ func TestListUsers_DirectoryForAllUsers(t *testing.T) {
 func TestCreateAdmin_OnlyWhenNoActiveAdmin(t *testing.T) {
 	pool := testdb.New(t)
 	channels := newSpyChannels()
-	svc := org.NewService(pool, channels, contract.StubPublisher{}, audit.NewService(pool))
+	svc := org.NewService(pool, channels, contract.StubEmployeeMutations{}, contract.StubPublisher{}, audit.NewService(pool))
 
 	admin, err := svc.CreateAdmin(t.Context(), "Admin", "Admin@Kantor.test", "rahasia-admin")
 	if err != nil {

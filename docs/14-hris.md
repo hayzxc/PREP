@@ -38,10 +38,13 @@ Isi Beranda:
 
 ## Data karyawan dan penggajian
 
-- Data kepegawaian diubah oleh admin dan HR. Perubahan divisi atau jabatan dicatat sebagai mutasi, dan perpindahan divisi ikut memindahkan keanggotaan channel divisi.
+- Data kepegawaian diubah oleh admin dan HR. Perubahan divisi atau jabatan dicatat sebagai mutasi, dan perpindahan divisi ikut memindahkan keanggotaan channel divisi. Perpindahan divisi lewat `PATCH /users/{id}` juga dicatat sebagai mutasi, berlaku pada tanggal hari itu menurut zona waktu kantor.
 - Kepala divisi melihat karyawan divisinya tanpa email, rekening, gaji, dan tunjangan.
 - Satu periode penggajian per bulan. Draf dibuat dari gaji pokok dan tunjangan karyawan aktif, lalu bisa diubah per orang.
+- Gaji pokok, tunjangan, lembur, dan potongan masing-masing maksimal Rp1.000.000.000.000, baik di data karyawan maupun di item penggajian.
 - Setelah difinalisasi, periode tidak bisa diubah dan slip gaji muncul di halaman Profil masing-masing.
+- Finalisasi menyalin nama, kode karyawan, jabatan, divisi, dan rekening. Slip gaji dan daftar item periode final memakai salinan itu, sedangkan draf memakai data terkini. Data yang kosong saat finalisasi tetap kosong. Periode yang sudah final sebelum migrasi 6 memakai data saat migrasi dijalankan.
+- Audit perubahan data karyawan mencatat nama field yang berubah tanpa nilainya. Permintaan yang tidak mengubah apa pun tidak dicatat.
 
 ## Foto profil
 

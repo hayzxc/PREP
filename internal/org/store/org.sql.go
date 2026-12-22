@@ -250,6 +250,15 @@ func (q *Queries) LockActiveAdmins(ctx context.Context) ([]uuid.UUID, error) {
 	return items, nil
 }
 
+const lockActor = `-- name: LockActor :exec
+select 1 from users where id = $1 for key share
+`
+
+func (q *Queries) LockActor(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, lockActor, id)
+	return err
+}
+
 const renameDivision = `-- name: RenameDivision :one
 update divisions
 set name = $2

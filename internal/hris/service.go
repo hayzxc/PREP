@@ -25,6 +25,7 @@ const (
 	ActionPayrollFinalized  = "hris.payroll_finalized"
 
 	maxTextLength = 500
+	maxAmount     = 1_000_000_000_000
 )
 
 var (
@@ -32,6 +33,8 @@ var (
 	errAlreadyClockedOut = platform.NewError(http.StatusConflict, "already_clocked_out", "Anda sudah melakukan clock-out hari ini.")
 	errDuplicatePeriod   = platform.NewError(http.StatusConflict, "duplicate_period", "Periode payroll untuk bulan tersebut sudah ada.")
 )
+
+var _ contract.EmployeeMutations = (*Service)(nil)
 
 type Service struct {
 	pool      *pgxpool.Pool
@@ -422,6 +425,11 @@ func (s *Service) UpdateEmployee(ctx context.Context, actor contract.Actor, user
 			next.DivisionID = in.DivisionID.Ptr()
 		}
 
+		changed := changedFields(cur, next)
+		if len(changed) == 0 {
+			updated = cur
+			return nil
+		}
 		divisionChanged := !sameUUIDPtr(cur.DivisionID, next.DivisionID)
 		jobTitleChanged := !sameStrPtr(cur.JobTitle, next.JobTitle)
 
@@ -479,6 +487,7 @@ func (s *Service) UpdateEmployee(ctx context.Context, actor contract.Actor, user
 		detail := map[string]any{
 			"division_changed":  divisionChanged,
 			"job_title_changed": jobTitleChanged,
+			"changed_fields":    changed,
 		}
 		if err := s.audit.LogTx(ctx, tx, &actor.ID, ActionEmployeeUpdated, "employee", userID.String(), detail); err != nil {
 			return err
@@ -498,6 +507,52 @@ func (s *Service) UpdateEmployee(ctx context.Context, actor contract.Actor, user
 		s.channels.AnnounceChanged(ctx, changedChannels, []uuid.UUID{userID})
 	}
 	return toEmployee(updated, true), nil
+}
+
+func changedFields(cur, next store.EmployeeRow) []string {
+	var names []string
+	for _, field := range []struct {
+		name string
+		same bool
+	}{
+		{"employee_code", sameStrPtr(cur.EmployeeCode, next.EmployeeCode)},
+		{"job_title", sameStrPtr(cur.JobTitle, next.JobTitle)},
+		{"employment_status", cur.EmploymentStatus == next.EmploymentStatus},
+		{"joined_at", sameTimePtr(cur.JoinedAt, next.JoinedAt)},
+		{"phone", sameStrPtr(cur.Phone, next.Phone)},
+		{"address", sameStrPtr(cur.Address, next.Address)},
+		{"bank_name", sameStrPtr(cur.BankName, next.BankName)},
+		{"bank_account", sameStrPtr(cur.BankAccount, next.BankAccount)},
+		{"base_salary", cur.BaseSalary == next.BaseSalary},
+		{"allowances", cur.Allowances == next.Allowances},
+		{"division_id", sameUUIDPtr(cur.DivisionID, next.DivisionID)},
+	} {
+		if !field.same {
+			names = append(names, field.name)
+		}
+	}
+	return names
+}
+
+func (s *Service) RecordDivisionChange(ctx context.Context, tx pgx.Tx, change contract.DivisionChange) error {
+	q := s.q.WithTx(tx)
+	employee, err := q.GetEmployee(ctx, change.UserID)
+	if err != nil {
+		return fmt.Errorf("record division change: get employee: %w", err)
+	}
+	if err := q.InsertMutation(ctx, store.MutationRow{
+		ID:             uuid.New(),
+		UserID:         change.UserID,
+		FromDivisionID: change.FromDivisionID,
+		ToDivisionID:   change.ToDivisionID,
+		FromJobTitle:   employee.JobTitle,
+		ToJobTitle:     employee.JobTitle,
+		EffectiveDate:  s.today(),
+		CreatedBy:      change.ActorID,
+	}); err != nil {
+		return fmt.Errorf("record division change: %w", err)
+	}
+	return nil
 }
 
 func (s *Service) ListMutations(ctx context.Context, actor contract.Actor, userID uuid.UUID) ([]EmployeeMutation, error) {
@@ -591,11 +646,11 @@ func (s *Service) ClockOut(ctx context.Context, actor contract.Actor, rawNote st
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
 		cur, err := q.GetAttendanceByDate(ctx, actor.ID, today, true)
-		if errors.Is(err, pgx.ErrNoRows) || cur.ClockInAt == nil {
-			return platform.Validation("Anda belum melakukan clock-in hari ini.")
-		}
-		if err != nil {
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("lock today attendance: %w", err)
+		}
+		if err != nil || cur.ClockInAt == nil {
+			return platform.Validation("Anda belum melakukan clock-in hari ini.")
 		}
 		if cur.ClockOutAt != nil {
 			return errAlreadyClockedOut
@@ -819,6 +874,9 @@ func (s *Service) FinalizePayroll(ctx context.Context, actor contract.Actor, per
 		if status == "finalized" {
 			return platform.ErrInvalidTransition
 		}
+		if err := q.SnapshotPayrollItems(ctx, periodID); err != nil {
+			return err
+		}
 		if err := q.FinalizePayrollPeriod(ctx, periodID, actor.ID); err != nil {
 			return err
 		}
@@ -893,16 +951,29 @@ func validateEmployeeInput(in UpdateEmployeeInput) error {
 			return platform.Validation("Status kepegawaian tidak valid.")
 		}
 	}
-	if in.BaseSalary.Set && !in.BaseSalary.Null && in.BaseSalary.Value < 0 {
-		return platform.Validation("Gaji pokok tidak boleh negatif.")
+	if err := validateAmount(in.BaseSalary, "Gaji pokok"); err != nil {
+		return err
 	}
-	if in.Allowances.Set && !in.Allowances.Null && in.Allowances.Value < 0 {
-		return platform.Validation("Tunjangan tidak boleh negatif.")
+	if err := validateAmount(in.Allowances, "Tunjangan"); err != nil {
+		return err
 	}
 	for _, opt := range []platform.Optional[string]{in.EmployeeCode, in.JobTitle, in.Phone, in.Address, in.BankName, in.BankAccount, in.MutationReason} {
 		if opt.Set && !opt.Null && utf8.RuneCountInString(strings.TrimSpace(opt.Value)) > maxTextLength {
 			return platform.Validation(fmt.Sprintf("Panjang teks maksimal %d karakter.", maxTextLength))
 		}
+	}
+	return nil
+}
+
+func validateAmount(amount platform.Optional[int64], label string) error {
+	if !amount.Set || amount.Null {
+		return nil
+	}
+	if amount.Value < 0 {
+		return platform.Validation(label + " tidak boleh negatif.")
+	}
+	if amount.Value > maxAmount {
+		return platform.Validation(label + " maksimal Rp1.000.000.000.000.")
 	}
 	return nil
 }
@@ -917,8 +988,8 @@ func validatePayrollItemInput(in UpdatePayrollItemInput) error {
 		{in.OvertimePay, "Lembur"},
 		{in.Deductions, "Potongan"},
 	} {
-		if opt.v.Set && !opt.v.Null && opt.v.Value < 0 {
-			return platform.Validation(opt.label + " tidak boleh negatif.")
+		if err := validateAmount(opt.v, opt.label); err != nil {
+			return err
 		}
 	}
 	if in.Note.Set && !in.Note.Null && utf8.RuneCountInString(strings.TrimSpace(in.Note.Value)) > maxTextLength {
@@ -1010,6 +1081,13 @@ func sameUUIDPtr(a, b *uuid.UUID) bool {
 		return a == b
 	}
 	return *a == *b
+}
+
+func sameTimePtr(a, b *time.Time) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return a.Equal(*b)
 }
 
 func sameStrPtr(a, b *string) bool {

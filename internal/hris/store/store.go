@@ -126,11 +126,12 @@ func (s *Store) GetEmployee(ctx context.Context, userID uuid.UUID) (EmployeeRow,
 }
 
 func (s *Store) GetEmployeeForUpdate(ctx context.Context, userID uuid.UUID) (EmployeeRow, error) {
-	query := selectEmployeeBase + `
-where u.id = $1
-for update of u
-`
-	return scanEmployee(s.db.QueryRow(ctx, query, userID))
+	// The profile is read in a second statement: after waiting for the lock, the first one still sees joined rows from its old snapshot.
+	var locked uuid.UUID
+	if err := s.db.QueryRow(ctx, `select id from users where id = $1 for update`, userID).Scan(&locked); err != nil {
+		return EmployeeRow{}, err
+	}
+	return s.GetEmployee(ctx, locked)
 }
 
 func (s *Store) DivisionExists(ctx context.Context, divisionID uuid.UUID) (bool, error) {
@@ -440,6 +441,26 @@ where u.is_active = true
 	return nil
 }
 
+func (s *Store) SnapshotPayrollItems(ctx context.Context, periodID uuid.UUID) error {
+	_, err := s.db.Exec(ctx, `
+update payroll_items pi
+set employee_name = u.name,
+    employee_code = ep.employee_code,
+    job_title = ep.job_title,
+    division_name = d.name,
+    bank_name = ep.bank_name,
+    bank_account = ep.bank_account
+from users u
+left join divisions d on d.id = u.division_id
+left join employee_profiles ep on ep.user_id = u.id
+where pi.period_id = $1 and u.id = pi.user_id
+`, periodID)
+	if err != nil {
+		return fmt.Errorf("snapshot payroll items: %w", err)
+	}
+	return nil
+}
+
 func (s *Store) FinalizePayrollPeriod(ctx context.Context, periodID, actorID uuid.UUID) error {
 	_, err := s.db.Exec(ctx, `
 update payroll_periods
@@ -471,9 +492,14 @@ type PayrollItemRow struct {
 	UpdatedAt    time.Time
 }
 
+// employee_name is always set when finalization copies the identity, so null means the copies do not exist.
 const selectPayrollItemBase = `
 select
-	pi.id, pi.period_id, pi.user_id, u.name, d.name, ep.employee_code, ep.job_title,
+	pi.id, pi.period_id, pi.user_id,
+	case when pi.employee_name is null then u.name else pi.employee_name end as employee_name,
+	case when pi.employee_name is null then d.name else pi.division_name end,
+	case when pi.employee_name is null then ep.employee_code else pi.employee_code end,
+	case when pi.employee_name is null then ep.job_title else pi.job_title end,
 	pi.base_salary, pi.allowances, pi.overtime_pay, pi.deductions, pi.net_salary, pi.note, pi.updated_at
 from payroll_items pi
 join users u on u.id = pi.user_id
@@ -495,7 +521,7 @@ func scanPayrollItem(row pgx.Row) (PayrollItemRow, error) {
 func (s *Store) ListPayrollItems(ctx context.Context, periodID uuid.UUID) ([]PayrollItemRow, error) {
 	rows, err := s.db.Query(ctx, selectPayrollItemBase+`
 where pi.period_id = $1
-order by u.name asc, pi.id asc
+order by employee_name asc, pi.id asc
 `, periodID)
 	if err != nil {
 		return nil, fmt.Errorf("query payroll items: %w", err)
@@ -564,7 +590,12 @@ type PayslipRow struct {
 const selectPayslipBase = `
 select
 	pi.id, pi.period_id, pp.period_month, pi.user_id,
-	u.name, ep.employee_code, ep.job_title, d.name, ep.bank_name, ep.bank_account,
+	case when pi.employee_name is null then u.name else pi.employee_name end,
+	case when pi.employee_name is null then ep.employee_code else pi.employee_code end,
+	case when pi.employee_name is null then ep.job_title else pi.job_title end,
+	case when pi.employee_name is null then d.name else pi.division_name end,
+	case when pi.employee_name is null then ep.bank_name else pi.bank_name end,
+	case when pi.employee_name is null then ep.bank_account else pi.bank_account end,
 	pi.base_salary, pi.allowances, pi.overtime_pay, pi.deductions, pi.net_salary, pi.note,
 	pp.finalized_at
 from payroll_items pi

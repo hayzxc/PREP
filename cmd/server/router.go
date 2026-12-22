@@ -53,7 +53,7 @@ func newServices(cfg platform.Config, pool *pgxpool.Pool) (services, error) {
 		chat:     chatSvc,
 		task:     task.NewService(pool, hub, notifySvc),
 		auth:     auth.NewService(pool, auditSvc),
-		org:      org.NewService(pool, chatSvc, hub, auditSvc),
+		org:      org.NewService(pool, chatSvc, hrisSvc, hub, auditSvc),
 		approval: approvalSvc,
 		hris:     hrisSvc,
 	}, nil

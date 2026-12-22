@@ -189,7 +189,7 @@ func TestHRIS01_EmployeesAndMutations(t *testing.T) {
 		t.Fatalf("expected 3 employees in Keuangan, got %d", len(rawHead.Items))
 	}
 	for _, item := range rawHead.Items {
-		for _, secret := range []string{"bank_name", "bank_account", "base_salary", "allowances"} {
+		for _, secret := range []string{"email", "bank_name", "bank_account", "base_salary", "allowances"} {
 			if _, exists := item[secret]; exists {
 				t.Fatalf("head should not receive sensitive field %q", secret)
 			}
@@ -328,6 +328,13 @@ func TestHRIS04_PayrollsAndPayslips(t *testing.T) {
 	}
 	rec = e.do(t, e.staffOps, http.MethodGet, "/hris/payslips/me/"+staffItem.ID.String(), nil)
 	apitest.RequireError(t, rec, http.StatusNotFound, "not_found")
+
+	for _, actor := range []contract.Actor{e.headOps, e.staffOps} {
+		rec = e.do(t, actor, http.MethodGet, "/hris/payrolls/"+period.ID.String(), nil)
+		apitest.RequireError(t, rec, http.StatusForbidden, "forbidden")
+		rec = e.do(t, actor, http.MethodPatch, "/hris/payrolls/"+period.ID.String()+"/items/"+staffItem.ID.String(), map[string]any{"overtime_pay": 1})
+		apitest.RequireError(t, rec, http.StatusForbidden, "forbidden")
+	}
 
 	rec = e.do(t, e.hr, http.MethodPatch, "/hris/payrolls/"+period.ID.String()+"/items/"+staffItem.ID.String(), map[string]any{
 		"overtime_pay": 500000,
