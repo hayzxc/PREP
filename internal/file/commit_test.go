@@ -14,16 +14,16 @@ import (
 	"inventaris-kantor.local/internal/platform/testdb"
 )
 
-func (e *env) uploadToNewRecipient(t *testing.T, ctx context.Context) *httptest.ResponseRecorder {
+func (e *env) newRecipientUpload(t *testing.T) *http.Request {
 	t.Helper()
 	body, contentType := multipartBody(t,
 		[]field{{"recipient_ids", e.newStaff(t).ID.String()}, {"client_msg_id", uuid.NewString()}},
 		&filePart{name: "a.txt", content: []byte("isi")}, nil)
-	req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/files", body)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/files", body)
 	req.Header.Set("Content-Type", contentType)
 	req.Header.Set("Origin", apitest.Origin)
 	req.AddCookie(testdb.SessionCookie(t, e.pool, e.staff.ID))
-	return apitest.Serve(t, e.router, req)
+	return req
 }
 
 func (e *env) requireUploadSaved(t *testing.T, rec *httptest.ResponseRecorder) {
@@ -48,7 +48,7 @@ func (e *env) requireUploadSaved(t *testing.T, rec *httptest.ResponseRecorder) {
 
 func TestUpload_CommitReplyLostKeepsReferencedObject(t *testing.T) {
 	e := setup(t, options{commitFault: commitfault.ReplyLost})
-	e.requireUploadSaved(t, e.uploadToNewRecipient(t, t.Context()))
+	e.requireUploadSaved(t, apitest.Serve(t, e.router, e.newRecipientUpload(t)))
 }
 
 func TestUpload_ClientDisconnectDuringSaveKeepsUpload(t *testing.T) {
@@ -56,12 +56,12 @@ func TestUpload_ClientDisconnectDuringSaveKeepsUpload(t *testing.T) {
 	ctx, disconnect := context.WithCancel(t.Context())
 	defer disconnect()
 	e.messenger.onPost = disconnect
-	e.requireUploadSaved(t, e.uploadToNewRecipient(t, ctx))
+	e.requireUploadSaved(t, apitest.Serve(t, e.router, e.newRecipientUpload(t).WithContext(ctx)))
 }
 
 func TestUpload_CommitNeverSentDeletesObject(t *testing.T) {
 	e := setup(t, options{commitFault: commitfault.NeverSent})
-	rec := e.uploadToNewRecipient(t, t.Context())
+	rec := apitest.Serve(t, e.router, e.newRecipientUpload(t))
 	apitest.RequireError(t, rec, http.StatusInternalServerError, "internal_error")
 	if n := e.count(t, "select count(*) from files"); n != 0 {
 		t.Fatalf("files = %d, want 0", n)
@@ -73,7 +73,7 @@ func TestUpload_CommitNeverSentDeletesObject(t *testing.T) {
 
 func TestUpload_UnverifiableCommitKeepsObject(t *testing.T) {
 	e := setup(t, options{commitFault: commitfault.ReplyLostThenDown})
-	rec := e.uploadToNewRecipient(t, t.Context())
+	rec := apitest.Serve(t, e.router, e.newRecipientUpload(t))
 	apitest.RequireError(t, rec, http.StatusInternalServerError, "internal_error")
 	if puts, deletes := e.storage.putKeys(), e.storage.deleteKeys(); len(puts) != 1 || len(deletes) != 0 {
 		t.Fatalf("puts = %v, deletes = %v; want stored object kept", puts, deletes)
