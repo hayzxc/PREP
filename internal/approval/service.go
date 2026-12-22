@@ -251,8 +251,9 @@ func checkApprover(ctx context.Context, q *store.Queries, req contract.ApprovalR
 	if !candidate.IsActive || !canApprove(candidate.Role) {
 		return errInvalidApprover
 	}
-	if req.ApproverDivisionID != nil && candidate.Role == contract.RoleHead &&
-		(candidate.DivisionID == nil || *candidate.DivisionID != *req.ApproverDivisionID) {
+	division := req.Requester.DivisionID
+	if req.ApproverInOwnDivision && division != nil && candidate.Role == contract.RoleHead &&
+		(candidate.DivisionID == nil || *candidate.DivisionID != *division) {
 		return errOtherDivision
 	}
 	return nil

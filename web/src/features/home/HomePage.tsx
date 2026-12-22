@@ -178,8 +178,12 @@ export function HomePage({ me }: { me: Profile }) {
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         {decides ? <InboxTile /> : null}
         <UnreadTile />
-        {requestsLeave ? <LatestLeaveTile /> : null}
-        {requestsLeave ? <LeaveBalanceTile /> : null}
+        {requestsLeave ? (
+          <>
+            <LatestLeaveTile />
+            <LeaveBalanceTile />
+          </>
+        ) : null}
         {hr ? <HrTiles /> : null}
         {me.role !== 'hr' ? <TaskTile me={me} /> : null}
       </div>
