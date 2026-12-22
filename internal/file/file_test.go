@@ -475,7 +475,6 @@ func TestUpload_TaskAttachmentRules(t *testing.T) {
 		"cancelled staff":    {cancelled, http.StatusForbidden, "forbidden"},
 		"not assigned staff": {otherStaff, http.StatusNotFound, "not_found"},
 		"other head":         {otherHead, http.StatusNotFound, "not_found"},
-		"admin":              {e.admin, http.StatusNotFound, "not_found"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			apitest.RequireError(t, attach(tc.actor), tc.status, tc.code)
@@ -487,12 +486,13 @@ func TestUpload_TaskAttachmentRules(t *testing.T) {
 	apitest.RequireStatus(t, headRec, http.StatusCreated)
 	staffRec := attach(active)
 	apitest.RequireStatus(t, staffRec, http.StatusCreated)
+	apitest.RequireStatus(t, attach(e.admin), http.StatusCreated)
 	headRes := apitest.Decode[uploadResponse](t, headRec)
 	if len(headRes.MessageIDs) != 0 {
 		t.Fatalf("task attachment must not create messages: %v", headRes.MessageIDs)
 	}
-	if n := e.count(t, "select count(*) from task_files where task_id = $1", task); n != 2 {
-		t.Fatalf("task_files = %d, want 2", n)
+	if n := e.count(t, "select count(*) from task_files where task_id = $1", task); n != 3 {
+		t.Fatalf("task_files = %d, want 3", n)
 	}
 	if n := e.count(t, "select count(*) from messages"); n != 0 {
 		t.Fatalf("messages = %d, want 0", n)
@@ -500,7 +500,11 @@ func TestUpload_TaskAttachmentRules(t *testing.T) {
 
 	apitest.RequireStatus(t, e.do(t, done, http.MethodGet, e.downloadPath(headRes.File.ID)), http.StatusOK)
 	apitest.RequireError(t, e.do(t, otherStaff, http.MethodGet, e.downloadPath(headRes.File.ID)), http.StatusNotFound, "not_found")
-	apitest.RequireError(t, e.do(t, e.admin, http.MethodGet, e.downloadPath(headRes.File.ID)), http.StatusNotFound, "not_found")
+	adminDownload := e.do(t, e.admin, http.MethodGet, e.downloadPath(headRes.File.ID))
+	apitest.RequireStatus(t, adminDownload, http.StatusOK)
+	if got := adminDownload.Body.String(); got != "lampiran" {
+		t.Fatalf("admin download body = %q", got)
+	}
 }
 
 func TestUpload_ScannerUnavailableReturns503(t *testing.T) {

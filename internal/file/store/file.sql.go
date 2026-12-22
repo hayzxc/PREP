@@ -349,6 +349,15 @@ func (q *Queries) ListFileTaskIDs(ctx context.Context, fileID uuid.UUID) ([]uuid
 	return items, nil
 }
 
+const lockStorageKey = `-- name: LockStorageKey :exec
+select pg_advisory_xact_lock(hashtextextended($1::text, 0))
+`
+
+func (q *Queries) LockStorageKey(ctx context.Context, storageKey string) error {
+	_, err := q.db.Exec(ctx, lockStorageKey, storageKey)
+	return err
+}
+
 const lockTaskAssignees = `-- name: LockTaskAssignees :many
 select user_id, status
 from task_assignees
@@ -447,4 +456,19 @@ func (q *Queries) RevokeFileRecipient(ctx context.Context, arg RevokeFileRecipie
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const storageKeyExists = `-- name: StorageKeyExists :one
+select exists (
+  select 1
+  from files
+  where storage_key = $1
+)
+`
+
+func (q *Queries) StorageKeyExists(ctx context.Context, storageKey string) (bool, error) {
+	row := q.db.QueryRow(ctx, storageKeyExists, storageKey)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }

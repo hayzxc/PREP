@@ -113,3 +113,13 @@ where id = $1 and revoked_at is null;
 update file_recipients
 set revoked_at = now()
 where file_id = $1 and user_id = $2 and revoked_at is null;
+
+-- name: LockStorageKey :exec
+select pg_advisory_xact_lock(hashtextextended(@storage_key::text, 0));
+
+-- name: StorageKeyExists :one
+select exists (
+  select 1
+  from files
+  where storage_key = @storage_key
+);

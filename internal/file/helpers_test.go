@@ -25,9 +25,11 @@ import (
 	"inventaris-kantor.local/internal/auth"
 	"inventaris-kantor.local/internal/contract"
 	"inventaris-kantor.local/internal/file"
+	"inventaris-kantor.local/internal/file/commitfault"
 	"inventaris-kantor.local/internal/platform"
 	"inventaris-kantor.local/internal/platform/apitest"
 	"inventaris-kantor.local/internal/platform/testdb"
+	"inventaris-kantor.local/internal/task"
 )
 
 func requireEnv(t *testing.T, name string) string {
@@ -66,6 +68,7 @@ func eicar() []byte {
 type fakeMessenger struct {
 	pool      *pgxpool.Pool
 	failPost  bool
+	onPost    func()
 	mu        sync.Mutex
 	announced []int64
 }
@@ -110,6 +113,9 @@ func (m *fakeMessenger) PostMessage(ctx context.Context, tx pgx.Tx, msg contract
 	if m.failPost {
 		return 0, false, errors.New("post message failed")
 	}
+	if m.onPost != nil {
+		m.onPost()
+	}
 	var id int64
 	err := tx.QueryRow(ctx,
 		`insert into messages (conversation_id, sender_id, body, client_msg_id) values ($1, $2, $3, $4)
@@ -124,7 +130,10 @@ func (m *fakeMessenger) PostMessage(ctx context.Context, tx pgx.Tx, msg contract
 	return id, err == nil, err
 }
 
-func (m *fakeMessenger) Announce(_ context.Context, messageID int64) error {
+func (m *fakeMessenger) Announce(ctx context.Context, messageID int64) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.announced = append(m.announced, messageID)
@@ -135,23 +144,6 @@ func (m *fakeMessenger) announcedIDs() []int64 {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return append([]int64(nil), m.announced...)
-}
-
-type dbTaskAccess struct {
-	pool *pgxpool.Pool
-}
-
-func (a dbTaskAccess) CanView(ctx context.Context, userID, taskID uuid.UUID) (bool, error) {
-	var ok bool
-	err := a.pool.QueryRow(ctx, `
-		select exists (
-		  select 1 from tasks t join users u on u.id = $1
-		  where t.id = $2 and (
-		    (u.role = 'head' and u.division_id = t.division_id)
-		    or exists (select 1 from task_assignees ta where ta.task_id = t.id and ta.user_id = $1)
-		  )
-		)`, userID, taskID).Scan(&ok)
-	return ok, err
 }
 
 type event struct {
@@ -280,6 +272,7 @@ type options struct {
 	maxUploadBytes int64
 	clamAddr       string
 	failPost       bool
+	commitFault    commitfault.Mode
 }
 
 type env struct {
@@ -328,11 +321,15 @@ func setup(t *testing.T, opts options) *env {
 	auditSvc := audit.NewService(pool)
 	authSvc := auth.NewService(pool, auditSvc)
 	e.auditor = &spyAuditor{inner: auditSvc}
-	svc := file.NewService(pool, e.storage, file.NewClamAV(opts.clamAddr),
+	svcPool := pool
+	if opts.commitFault != commitfault.Off {
+		svcPool = commitfault.New(opts.commitFault).Pool(t, pool)
+	}
+	svc := file.NewService(svcPool, e.storage, file.NewClamAV(opts.clamAddr),
 		file.Config{MaxUploadBytes: opts.maxUploadBytes, TempDir: e.tempDir},
 		file.Deps{
 			Messenger:  e.messenger,
-			TaskAccess: dbTaskAccess{pool: pool},
+			TaskAccess: task.NewService(pool, e.publisher, e.notifier),
 			Publisher:  e.publisher,
 			Notifier:   e.notifier,
 			Auditor:    e.auditor,

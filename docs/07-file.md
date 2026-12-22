@@ -31,7 +31,7 @@ Isi tepat satu dari `recipient_ids`, `conversation_id`, atau `task_id`. Field tu
    - ke channel: buat satu pesan beserta `message_files`
    - ke tugas: buat `task_files`
 7. Kirim event dan notifikasi.
-8. Jika gagal di tengah, hapus file sementara dan objek yang sudah tersimpan.
+8. Jika gagal di tengah, hapus file sementara. Objek yang sudah tersimpan dihapus hanya bila terbukti tidak dirujuk database; bila tidak bisa dipastikan, objek dipertahankan dan dicatat di log.
 
 Tipe file tidak diblokir di MVP. Tipe hasil deteksi disimpan di `mime_type`. Perlindungan ada di pemindaian dan cara unduh.
 

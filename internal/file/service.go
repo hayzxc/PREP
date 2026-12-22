@@ -23,6 +23,8 @@ const (
 	ActionFileRecipientRevoked = "file.recipient_revoked"
 
 	defaultMaxUploadBytes = 100 << 20
+	persistTimeout        = 30 * time.Second
+	announceTimeout       = 30 * time.Second
 	cleanupTimeout        = 30 * time.Second
 )
 

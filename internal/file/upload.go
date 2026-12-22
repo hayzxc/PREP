@@ -318,12 +318,10 @@ func (u *Upload) Commit(ctx context.Context) (UploadResult, bool, error) {
 	result, err := u.persist(ctx, key)
 	var replay *replayError
 	if errors.As(err, &replay) {
-		s.deleteObject(ctx, key)
 		result, err := s.replayResult(ctx, u.actor, replay.messageID)
 		return result, false, err
 	}
 	if err != nil {
-		s.deleteObject(ctx, key)
 		return UploadResult{}, false, err
 	}
 	u.announce(ctx, result)
@@ -351,9 +349,14 @@ func (u *Upload) scan(ctx context.Context) error {
 
 func (u *Upload) persist(ctx context.Context, key string) (UploadResult, error) {
 	s := u.svc
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), persistTimeout)
+	defer cancel()
 	result := UploadResult{MessageIDs: []int64{}}
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
+		if err := q.LockStorageKey(ctx, key); err != nil {
+			return fmt.Errorf("lock storage key: %w", err)
+		}
 		if u.dest == toTask {
 			if err := checkTaskAttach(ctx, q, u.actor.ID, *u.req.TaskID); err != nil {
 				return err
@@ -387,10 +390,38 @@ func (u *Upload) persist(ctx context.Context, key string) (UploadResult, error) 
 		result.File, err = s.ownerInfo(ctx, q, f)
 		return err
 	})
-	if err != nil {
+	if err != nil && !s.savedDespiteError(ctx, key) {
 		return UploadResult{}, fmt.Errorf("persist upload: %w", err)
 	}
 	return result, nil
+}
+
+// savedDespiteError resolves a failed transaction whose COMMIT may still have reached the database,
+// and deletes the stored object only when no row refers to it.
+func (s *Service) savedDespiteError(ctx context.Context, key string) bool {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanupTimeout)
+	defer cancel()
+	saved, err := s.storageKeySaved(ctx, key)
+	if err != nil {
+		slog.ErrorContext(ctx, "upload state unknown, object kept", "key", key, "error", err)
+		return false
+	}
+	if !saved {
+		s.deleteObject(ctx, key)
+	}
+	return saved
+}
+
+func (s *Service) storageKeySaved(ctx context.Context, key string) (bool, error) {
+	// The lock waits for a COMMIT the server may still be processing after the connection was lost.
+	if err := s.q.LockStorageKey(ctx, key); err != nil {
+		return false, fmt.Errorf("wait for upload transaction: %w", err)
+	}
+	saved, err := s.q.StorageKeyExists(ctx, key)
+	if err != nil {
+		return false, fmt.Errorf("check storage key: %w", err)
+	}
+	return saved, nil
 }
 
 func (u *Upload) sendToUsers(ctx context.Context, tx pgx.Tx, q *store.Queries, f store.File, result *UploadResult) error {
@@ -469,6 +500,8 @@ func (s *Service) replayResult(ctx context.Context, actor contract.Actor, messag
 
 func (u *Upload) announce(ctx context.Context, result UploadResult) {
 	s := u.svc
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), announceTimeout)
+	defer cancel()
 	for _, messageID := range result.MessageIDs {
 		if err := s.deps.Messenger.Announce(ctx, messageID); err != nil {
 			slog.ErrorContext(ctx, "announce file message", "message_id", messageID, "error", err)
