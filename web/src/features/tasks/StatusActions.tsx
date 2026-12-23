@@ -20,7 +20,7 @@ export function StatusActions({ actor, task, assignee, disabled, onAction }: Sta
       {actions.map((action) => (
         <Button
           key={`${action.to}-${action.label}`}
-          size="xs"
+          size="sm"
           variant={action.tone}
           disabled={disabled}
           onClick={() => {

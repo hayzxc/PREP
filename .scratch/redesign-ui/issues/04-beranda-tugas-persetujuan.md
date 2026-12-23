@@ -4,9 +4,9 @@
 
 **Blocked by:** 03 (Chat baru sebagai halaman pertama)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Kartu Beranda punya ikon dan keterangan dari data yang sudah tersedia.
-- [ ] Status tugas dan persetujuan memakai ikon dan teks (UI-10).
-- [ ] Di layar sempit, daftar dan detail bergantian dengan tombol kembali (UI-09).
-- [ ] Riwayat tugas tampil sebagai garis waktu.
+- [x] Kartu Beranda punya ikon dan keterangan dari data yang sudah tersedia.
+- [x] Status tugas dan persetujuan memakai ikon dan teks (UI-10).
+- [x] Di layar sempit, daftar dan detail bergantian dengan tombol kembali (UI-09).
+- [x] Riwayat tugas tampil sebagai garis waktu.

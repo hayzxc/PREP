@@ -10,6 +10,7 @@ import { handleServerEvent } from '@/realtime/events'
 import { useNavStore } from '@/stores/nav'
 import { useToastStore } from '@/stores/toast'
 import { ids } from '@/test/fixtures'
+import { setNarrowScreen } from '@/test/screen'
 import { ApprovalsPage } from './ApprovalsPage'
 import { approverCandidates, canCancel, canDecide } from './permissions'
 
@@ -203,13 +204,13 @@ describe('pengajuan yang dialihkan', () => {
     const item = await screen.findByRole('button', { name: /Pembelian laptop/ })
     expect(item.textContent).toContain('Kepada Kepala divisi atau admin')
     await userEvent.click(item)
-    expect(await screen.findByText('Penyetuju: Kepala divisi atau admin')).toBeTruthy()
+    expect((await screen.findByText('Penyetuju')).nextElementSibling?.textContent).toBe('Kepala divisi atau admin')
   })
 
   it('pengajuan yang sudah diputuskan menulis nama pemutusnya', async () => {
     show('admin', { ...redirected, status: 'approved', decided_by: ids.third, decided_at: base.created_at })
     await userEvent.click(await screen.findByRole('button', { name: /Pembelian laptop/ }))
-    expect(await screen.findByText('Penyetuju: Citra')).toBeTruthy()
+    expect((await screen.findByText('Penyetuju')).nextElementSibling?.textContent).toBe('Citra')
   })
 
   it('riwayat pending ke pending tampil sebagai Dialihkan', async () => {
@@ -249,4 +250,15 @@ describe('pengajuan yang dialihkan', () => {
     expect(shown).not.toHaveBeenCalled()
     expect(useToastStore.getState().toasts).toEqual([])
   })
+})
+
+it('UI-09: di layar sempit, daftar dan detail pengajuan bergantian', async () => {
+  setNarrowScreen(true)
+  show('head')
+  await userEvent.click(await screen.findByRole('button', { name: /Pembelian laptop/ }))
+  expect(await screen.findByRole('heading', { name: 'Pembelian laptop' })).toBeTruthy()
+  expect(screen.queryByRole('heading', { name: 'Persetujuan' })).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: 'Kembali ke daftar' }))
+  expect(screen.getByRole('heading', { name: 'Persetujuan' })).toBeTruthy()
+  expect(screen.queryByRole('heading', { name: 'Pembelian laptop' })).toBeNull()
 })

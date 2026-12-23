@@ -8,7 +8,7 @@ interface NavState {
   fileId: string | null
   setView: (view: View) => void
   openTask: (taskId: string | null) => void
-  openApproval: (approvalId: string) => void
+  openApproval: (approvalId: string | null) => void
   openFile: (fileId: string | null) => void
   reset: () => void
 }
@@ -25,7 +25,7 @@ export const useNavStore = create<NavState>()((set) => ({
     set(taskId === null ? { taskId } : { taskId, view: 'tasks' })
   },
   openApproval: (approvalId) => {
-    set({ approvalId, view: 'approvals' })
+    set(approvalId === null ? { approvalId } : { approvalId, view: 'approvals' })
   },
   openFile: (fileId) => {
     set({ fileId })

@@ -35,6 +35,12 @@ export function formatDay(value: string): string {
   return day === localDate.format(yesterday) ? 'Kemarin' : day
 }
 
+const fullDate = new Intl.DateTimeFormat('id-ID', { dateStyle: 'full' })
+
+export function formatToday(): string {
+  return fullDate.format(new Date())
+}
+
 export function formatDate(value: string): string {
   return dateOnly.format(new Date(value))
 }

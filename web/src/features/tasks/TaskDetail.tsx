@@ -6,9 +6,11 @@ import { addTaskComment, setAssigneeStatus, uploadFile } from '@/api/endpoints'
 import { queryKeys, useTask } from '@/api/queries'
 import type { Profile, TaskAssignee, TaskStatus } from '@/api/schemas'
 import { ErrorNotice, InlineError } from '@/components/ErrorNotice'
-import { Badge } from '@/components/ui/badge'
+import { Facts } from '@/components/Facts'
+import { PersonAvatar } from '@/components/PersonAvatar'
+import { OverdueBadge, TaskStatusBadge } from '@/components/StatusBadges'
+import { Timeline, TimelineItem } from '@/components/Timeline'
 import { Button } from '@/components/ui/button'
-import { Separator } from '@/components/ui/separator'
 import { Textarea } from '@/components/ui/textarea'
 import { FileChip } from '@/features/files/FileChip'
 import { trackSession } from '@/features/shell/session'
@@ -28,11 +30,6 @@ interface StatusChange {
   userId: string
   status: TaskStatus
   note?: string
-}
-
-export function StatusBadge({ status }: { status: TaskStatus }) {
-  const variant = status === 'done' ? 'secondary' : status === 'cancelled' ? 'outline' : status === 'review' ? 'default' : 'secondary'
-  return <Badge variant={variant}>{statusLabels[status]}</Badge>
 }
 
 export function TaskDetail({ taskId, me, nameOf }: TaskDetailProps) {
@@ -117,17 +114,11 @@ export function TaskDetail({ taskId, me, nameOf }: TaskDetailProps) {
   const history = [...detail.history].sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id)
 
   return (
-    <div className="space-y-5 p-6">
+    <div className="max-w-4xl space-y-6 p-4 md:p-6">
       <div className="flex items-start gap-3">
-        <div className="min-w-0 flex-1">
-          <h2 className="text-lg font-semibold break-words">{detail.title}</h2>
-          <p className="text-xs text-muted-foreground">
-            Dibuat {nameOf(detail.created_by)} pada {formatDateTime(detail.created_at)}
-          </p>
-        </div>
+        <h2 className="min-w-0 flex-1 text-xl font-semibold tracking-tight break-words">{detail.title}</h2>
         {editable ? (
           <Button
-            size="sm"
             variant="outline"
             onClick={() => {
               setEditing(true)
@@ -137,20 +128,29 @@ export function TaskDetail({ taskId, me, nameOf }: TaskDetailProps) {
           </Button>
         ) : null}
       </div>
-      <div className="flex flex-wrap gap-2 text-sm">
-        <Badge variant={detail.priority === 'high' ? 'destructive' : 'outline'}>Prioritas {priorityLabels[detail.priority]}</Badge>
-        <Badge variant="outline">{detail.due_at === null ? 'Tanpa tenggat' : `Tenggat ${formatDateTime(detail.due_at)}`}</Badge>
-      </div>
-      {detail.description ? <p className="text-sm break-words whitespace-pre-wrap">{detail.description}</p> : null}
+      <Facts
+        items={[
+          ['Prioritas', priorityLabels[detail.priority]],
+          ['Tenggat', detail.due_at === null ? 'Tanpa tenggat' : formatDateTime(detail.due_at)],
+          ['Dibuat oleh', nameOf(detail.created_by)],
+          ['Dibuat pada', formatDateTime(detail.created_at)],
+        ]}
+      />
+      {detail.description ? <p className="max-w-[70ch] text-sm break-words whitespace-pre-wrap">{detail.description}</p> : null}
 
       <section>
-        <h3 className="mb-2 text-sm font-semibold">Penerima</h3>
-        <ul className="divide-y rounded-lg border">
+        <h3 className="mb-2 text-base font-semibold">Penerima</h3>
+        <ul className="divide-y">
           {detail.assignees.map((assignee) => (
-            <li key={assignee.user_id} className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
-              <span className="min-w-32 flex-1">{assignee.name ?? nameOf(assignee.user_id)}</span>
-              <StatusBadge status={assignee.status} />
-              {assigneeOverdue(detail, assignee, now) ? <Badge variant="destructive">Terlambat</Badge> : null}
+            <li key={assignee.user_id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5 text-sm">
+              <PersonAvatar userId={assignee.user_id} name={assignee.name ?? nameOf(assignee.user_id)} />
+              <div className="min-w-32 flex-1">
+                <p className="font-medium">{assignee.name ?? nameOf(assignee.user_id)}</p>
+                <p className="mt-1 flex flex-wrap gap-1.5">
+                  <TaskStatusBadge status={assignee.status} />
+                  {assigneeOverdue(detail, assignee, now) ? <OverdueBadge /> : null}
+                </p>
+              </div>
               <StatusActions
                 actor={actor}
                 task={detail}
@@ -167,7 +167,7 @@ export function TaskDetail({ taskId, me, nameOf }: TaskDetailProps) {
 
       <section>
         <div className="mb-2 flex items-center gap-2">
-          <h3 className="flex-1 text-sm font-semibold">Lampiran</h3>
+          <h3 className="flex-1 text-base font-semibold">Lampiran</h3>
           {canAttachToTask(actor, detail) ? (
             <>
               <input
@@ -200,19 +200,20 @@ export function TaskDetail({ taskId, me, nameOf }: TaskDetailProps) {
         )}
       </section>
 
-      <Separator />
-
       <section>
-        <h3 className="mb-2 text-sm font-semibold">Komentar</h3>
+        <h3 className="mb-2 text-base font-semibold">Komentar</h3>
         <ul className="mb-3 space-y-2">
           {detail.comments.length === 0 ? <li className="text-sm text-muted-foreground">Belum ada komentar.</li> : null}
           {detail.comments.map((item) => (
-            <li key={item.id} className="rounded-lg bg-muted px-3 py-2 text-sm">
-              <div className="flex items-baseline gap-2">
-                <span className="font-medium">{item.user_name ?? nameOf(item.user_id)}</span>
-                <span className="text-xs text-muted-foreground">{formatDateTime(item.created_at)}</span>
+            <li key={item.id} className="flex items-start gap-2 text-sm">
+              <PersonAvatar userId={item.user_id} name={item.user_name ?? nameOf(item.user_id)} className="size-7 text-[0.625rem]" />
+              <div className="min-w-0 rounded-2xl rounded-tl-sm bg-bubble-other px-3 py-2">
+                <div className="flex flex-wrap items-baseline gap-x-2">
+                  <span className="font-medium">{item.user_name ?? nameOf(item.user_id)}</span>
+                  <span className="text-xs text-bubble-meta">{formatDateTime(item.created_at)}</span>
+                </div>
+                <p className="break-words whitespace-pre-wrap">{item.body}</p>
               </div>
-              <p className="break-words whitespace-pre-wrap">{item.body}</p>
             </li>
           ))}
         </ul>
@@ -234,23 +235,19 @@ export function TaskDetail({ taskId, me, nameOf }: TaskDetailProps) {
       </section>
 
       <section>
-        <h3 className="mb-2 text-sm font-semibold">Riwayat</h3>
+        <h3 className="mb-2 text-base font-semibold">Riwayat</h3>
         {history.length === 0 ? (
           <p className="text-sm text-muted-foreground">Belum ada riwayat.</p>
         ) : (
-          <ol className="space-y-1.5 text-sm">
+          <Timeline>
             {history.map((entry) => (
-              <li key={entry.id} className="border-l-2 pl-3">
-                <p>
-                  <span className="font-medium">{entry.actor_name ?? nameOf(entry.actor_id)}</span> mengubah status{' '}
-                  {nameOf(entry.assignee_id)}: {entry.from_status === null ? 'baru' : statusLabels[entry.from_status]} menjadi{' '}
-                  {statusLabels[entry.to_status]}
-                </p>
-                <p className="text-xs text-muted-foreground">{formatDateTime(entry.created_at)}</p>
-                {entry.note ? <p className="text-xs break-words whitespace-pre-wrap">Catatan: {entry.note}</p> : null}
-              </li>
+              <TimelineItem key={entry.id} at={entry.created_at} note={entry.note}>
+                <span className="font-medium">{entry.actor_name ?? nameOf(entry.actor_id)}</span> mengubah status{' '}
+                {nameOf(entry.assignee_id)}: {entry.from_status === null ? 'baru' : statusLabels[entry.from_status]} menjadi{' '}
+                {statusLabels[entry.to_status]}
+              </TimelineItem>
             ))}
-          </ol>
+          </Timeline>
         )}
       </section>
 

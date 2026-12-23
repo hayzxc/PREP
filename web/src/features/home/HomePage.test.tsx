@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it } from 'vitest'
 import { setTransportForTest } from '@/api/client'
@@ -45,5 +45,44 @@ describe('Beranda', () => {
     const paths = requests.map((req) => req.path)
     expect(paths).not.toContain('/hris/summary')
     expect(paths).not.toContain('/approvals')
+  })
+
+  it('keterangan kartu memakai data yang sudah tersedia', async () => {
+    const conversation = {
+      id: ids.conversation,
+      type: 'cross',
+      name: 'Anggaran',
+      division_id: null,
+      is_default: false,
+      member_ids: [ids.self],
+      last_read_message_id: null,
+      last_message_id: null,
+      unread_count: 3,
+      created_at: '2026-12-14T04:00:00Z',
+    }
+    const approval = {
+      id: ids.task,
+      requester_id: ids.other,
+      approver_id: ids.self,
+      approver_division_id: null,
+      subject_type: 'general',
+      subject_id: null,
+      title: 'Rak gudang',
+      description: null,
+      status: 'pending',
+      decided_by: null,
+      decided_at: null,
+      created_at: '2026-01-05T04:00:00Z',
+    }
+    renderWithApi(<HomePage me={makeProfile('admin')} />, {
+      'GET /hris/summary': summary,
+      'GET /conversations': { items: [conversation, { ...conversation, id: ids.otherConversation, unread_count: 1 }] },
+      'GET /approvals': { items: [{ ...approval, id: ids.file, created_at: '2026-01-07T04:00:00Z' }, approval], next_before: null },
+    })
+    expect(await screen.findByRole('button', { name: /Pesan belum dibaca\s*4\s*Di 2 percakapan/ })).toBeTruthy()
+    expect(await screen.findByRole('button', { name: /Perlu diputuskan\s*2\s*Tertua: 5 Jan 2026/ })).toBeTruthy()
+    expect(await screen.findByRole('button', { name: /Tidak masuk hari ini\s*1\s*Dari 12 karyawan/ })).toBeTruthy()
+    const absences = screen.getByRole('region', { name: 'Tidak masuk hari ini' })
+    expect(within(absences).getByText('Izin sakit')).toBeTruthy()
   })
 })

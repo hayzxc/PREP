@@ -4,11 +4,13 @@ import { cancelApproval, decideApproval } from '@/api/endpoints'
 import { queryKeys, useApproval } from '@/api/queries'
 import type { ApprovalDecision, ApprovalDetail as ApprovalDetailData, Profile } from '@/api/schemas'
 import { ErrorNotice, InlineError } from '@/components/ErrorNotice'
+import { Facts } from '@/components/Facts'
+import { ApprovalStatusBadge } from '@/components/StatusBadges'
+import { Timeline, TimelineItem } from '@/components/Timeline'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { approvalStatusLabels, formatDateTime } from '@/lib/format'
-import { ApprovalStatusBadge } from './ApprovalStatusBadge'
 import { approverLabel, canCancel, canDecide } from './permissions'
 
 function historyText(entry: ApprovalDetailData['history'][number]): string {
@@ -61,22 +63,23 @@ export function ApprovalDetail({ approvalId, me, nameOf }: ApprovalDetailProps) 
   }
 
   return (
-    <div className="max-w-3xl space-y-5 p-6">
-      <div>
-        <div className="flex items-start gap-3">
-          <h2 className="min-w-0 flex-1 text-lg font-semibold break-words">{detail.title}</h2>
-          <ApprovalStatusBadge status={detail.status} />
-        </div>
-        <p className="text-xs text-muted-foreground">
-          Diajukan {nameOf(detail.requester_id)} pada {formatDateTime(detail.created_at)}
-        </p>
-        <p className="text-xs text-muted-foreground">Penyetuju: {approverLabel(detail, detail.decided_by, nameOf)}</p>
+    <div className="max-w-4xl space-y-6 p-4 md:p-6">
+      <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
+        <h2 className="min-w-48 flex-1 text-xl font-semibold tracking-tight break-words">{detail.title}</h2>
+        <ApprovalStatusBadge status={detail.status} />
       </div>
-      {detail.description ? <p className="text-sm break-words whitespace-pre-wrap">{detail.description}</p> : null}
+      <Facts
+        items={[
+          ['Diajukan oleh', nameOf(detail.requester_id)],
+          ['Diajukan pada', formatDateTime(detail.created_at)],
+          ['Penyetuju', approverLabel(detail, detail.decided_by, nameOf)],
+        ]}
+      />
+      {detail.description ? <p className="max-w-[70ch] text-sm break-words whitespace-pre-wrap">{detail.description}</p> : null}
 
       {canDecide(me, detail) ? (
-        <section className="space-y-2 rounded-lg border p-4">
-          <h3 className="text-sm font-semibold">Keputusan</h3>
+        <section className="space-y-2 rounded-xl bg-muted p-4">
+          <h3 className="text-base font-semibold">Keputusan</h3>
           <Label htmlFor="approval-note">Catatan (wajib jika menolak)</Label>
           <Textarea
             id="approval-note"
@@ -129,26 +132,22 @@ export function ApprovalDetail({ approvalId, me, nameOf }: ApprovalDetailProps) 
       <InlineError error={decide.error ?? cancel.error} />
 
       <section>
-        <h3 className="mb-2 text-sm font-semibold">Riwayat</h3>
-        <ol className="space-y-2 text-sm">
+        <h3 className="mb-2 text-base font-semibold">Riwayat</h3>
+        <Timeline>
           {detail.history.map((entry) => (
-            <li key={entry.id} className="border-l-2 pl-3">
-              <p>
-                {entry.from_status === 'pending' && entry.to_status === 'pending' ? (
-                  <>
-                    Dialihkan oleh <span className="font-medium">{entry.actor_name}</span>
-                  </>
-                ) : (
-                  <>
-                    <span className="font-medium">{entry.actor_name}</span> {historyText(entry)}
-                  </>
-                )}
-              </p>
-              <p className="text-xs text-muted-foreground">{formatDateTime(entry.created_at)}</p>
-              {entry.note ? <p className="break-words whitespace-pre-wrap">Catatan: {entry.note}</p> : null}
-            </li>
+            <TimelineItem key={entry.id} at={entry.created_at} note={entry.note}>
+              {entry.from_status === 'pending' && entry.to_status === 'pending' ? (
+                <>
+                  Dialihkan oleh <span className="font-medium">{entry.actor_name}</span>
+                </>
+              ) : (
+                <>
+                  <span className="font-medium">{entry.actor_name}</span> {historyText(entry)}
+                </>
+              )}
+            </TimelineItem>
           ))}
-        </ol>
+        </Timeline>
       </section>
     </div>
   )

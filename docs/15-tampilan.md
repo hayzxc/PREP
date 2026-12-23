@@ -41,6 +41,10 @@ Nama produk yang dilihat pengguna adalah **PRERP**: di web, judul tab, aplikasi 
 - Daftar dan isinya tampil berdampingan di layar lebar. Di bawah 768px keduanya bergantian: isi memenuhi layar dan punya tombol kembali.
 - Daftar atau isi yang kosong memakai `EmptyState`, dengan kalimat yang menjelaskan langkah berikutnya.
 
+## Status
+
+- Status selalu ditulis dengan ikon dan teks lewat `StatusBadges`, tidak pernah hanya dengan warna.
+
 ## Kriteria terima
 
 - UI-01: Komponen hanya memakai token warna.
@@ -52,3 +56,4 @@ Nama produk yang dilihat pengguna adalah **PRERP**: di web, judul tab, aplikasi 
 - UI-07: Pencarian hanya menampilkan menu yang boleh dibuka, orang aktif, dan channel yang diikuti.
 - UI-08: Aplikasi dibuka di Chat.
 - UI-09: Di layar sempit, daftar dan detail bergantian dengan tombol kembali.
+- UI-10: Status ditampilkan dengan ikon dan teks.
