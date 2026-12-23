@@ -2,11 +2,11 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { revokeFileRecipient } from '@/api/endpoints'
 import { queryKeys, useFileInfo, useUserDirectory } from '@/api/queries'
 import type { FileDownload, FileInfo } from '@/api/schemas'
+import { DataTable } from '@/components/DataTable'
 import { ErrorNotice, InlineError } from '@/components/ErrorNotice'
-import { Badge } from '@/components/ui/badge'
+import { AccessBadge } from '@/components/StatusBadges'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatBytes, formatDateTime } from '@/lib/format'
 import { useNavStore } from '@/stores/nav'
 import { confirmRevokeAll, downloadFile, revokeAllAccess } from './actions'
@@ -106,7 +106,12 @@ function FileDetail({ fileId, selfId }: { fileId: string; selfId: string }) {
         </DialogDescription>
       </DialogHeader>
       <div className="flex flex-wrap items-center gap-2">
-        {info.revoked_at !== null ? <Badge variant="destructive">Akses dicabut {formatDateTime(info.revoked_at)}</Badge> : null}
+        {info.revoked_at !== null ? (
+          <span className="flex items-center gap-2 text-sm text-muted-foreground">
+            <AccessBadge revoked />
+            {formatDateTime(info.revoked_at)}
+          </span>
+        ) : null}
         <Button
           size="sm"
           disabled={info.revoked_at !== null && !owner}
@@ -137,49 +142,38 @@ function FileDetail({ fileId, selfId }: { fileId: string; selfId: string }) {
           {statuses.length > 0 ? (
             <div>
               <h3 className="mb-1 text-sm font-medium">Status penerima</h3>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Penerima</TableHead>
-                    <TableHead>Status unduh</TableHead>
-                    <TableHead>Akses</TableHead>
-                    <TableHead className="text-right">Aksi</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {statuses.map((status) => (
-                    <TableRow key={status.userId}>
-                      <TableCell>{nameOf(status.userId)}</TableCell>
-                      <TableCell>
-                        {status.lastDownloadedAt === null
-                          ? 'Belum diunduh'
-                          : `Sudah diunduh (${String(status.downloadCount)}x), terakhir ${formatDateTime(status.lastDownloadedAt)}`}
-                      </TableCell>
-                      <TableCell>
-                        {status.revokedAt !== null || info.revoked_at !== null ? (
-                          <Badge variant="destructive">Dicabut</Badge>
-                        ) : (
-                          <Badge variant="secondary">Aktif</Badge>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        {status.revokedAt === null && info.revoked_at === null ? (
-                          <Button
-                            size="xs"
-                            variant="outline"
-                            disabled={revokeOne.isPending}
-                            onClick={() => {
-                              revokeOne.mutate(status.userId)
-                            }}
-                          >
-                            Cabut
-                          </Button>
-                        ) : null}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+              <DataTable
+                label="Status penerima"
+                columns={[
+                  { header: 'Penerima', cell: (status) => nameOf(status.userId), kind: 'lead' },
+                  {
+                    header: 'Status unduh',
+                    cell: (status) =>
+                      status.lastDownloadedAt === null
+                        ? 'Belum diunduh'
+                        : `Sudah diunduh (${String(status.downloadCount)}x), terakhir ${formatDateTime(status.lastDownloadedAt)}`,
+                    kind: 'long',
+                  },
+                  { header: 'Akses', cell: (status) => <AccessBadge revoked={status.revokedAt !== null || info.revoked_at !== null} /> },
+                ]}
+                rows={statuses}
+                rowKey={(status) => status.userId}
+                actions={(status) =>
+                  status.revokedAt === null && info.revoked_at === null ? (
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      disabled={revokeOne.isPending}
+                      onClick={() => {
+                        revokeOne.mutate(status.userId)
+                      }}
+                    >
+                      Cabut
+                    </Button>
+                  ) : null
+                }
+                empty="Belum ada penerima."
+              />
             </div>
           ) : null}
           <div>

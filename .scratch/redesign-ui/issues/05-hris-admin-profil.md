@@ -4,11 +4,11 @@
 
 **Blocked by:** 04 (Beranda, Tugas, dan Persetujuan)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Karyawan bisa dicari berdasarkan nama atau NIK.
-- [ ] Aksi tiap baris terkumpul dalam satu menu.
-- [ ] Di layar sempit, tabel menjadi kartu dengan label tiap kolom (UI-11).
-- [ ] Status memakai ikon dan teks (UI-10).
-- [ ] Cetak slip gaji tetap benar.
-- [ ] Dokumen diperbarui.
+- [x] Karyawan bisa dicari berdasarkan nama atau NIK.
+- [x] Aksi tiap baris terkumpul dalam satu menu.
+- [x] Di layar sempit, tabel menjadi kartu dengan label tiap kolom (UI-11).
+- [x] Status memakai ikon dan teks (UI-10).
+- [x] Cetak slip gaji tetap benar.
+- [x] Dokumen diperbarui.

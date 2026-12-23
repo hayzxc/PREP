@@ -8,6 +8,7 @@ import {
   CircleXIcon,
   ClockIcon,
   EyeIcon,
+  LockIcon,
   LogOutIcon,
   PencilLineIcon,
   ThermometerIcon,
@@ -108,4 +109,20 @@ export function LeaveTypeBadge({ type }: { type: LeaveType }) {
 
 export function OverdueBadge() {
   return <StatusBadge look={{ variant: 'destructive', icon: CircleAlertIcon }} label="Terlambat" />
+}
+
+export function AccountStatusBadge({ active }: { active: boolean }) {
+  return active ? (
+    <StatusBadge look={{ variant: 'success', icon: CircleCheckIcon }} label="Aktif" />
+  ) : (
+    <StatusBadge look={{ variant: 'destructive', icon: UserXIcon }} label="Nonaktif" />
+  )
+}
+
+export function AccessBadge({ revoked }: { revoked: boolean }) {
+  return revoked ? (
+    <StatusBadge look={{ variant: 'destructive', icon: LockIcon }} label="Akses dicabut" />
+  ) : (
+    <StatusBadge look={{ variant: 'success', icon: CircleCheckIcon }} label="Bisa diakses" />
+  )
 }

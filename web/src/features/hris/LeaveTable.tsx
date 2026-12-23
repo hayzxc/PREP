@@ -2,13 +2,14 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { cancelApproval, type LeaveScope } from '@/api/endpoints'
 import { describeError } from '@/api/errors'
 import { hrisQueryKeys, queryKeys, useLeaves, useUserDirectory } from '@/api/queries'
-import type { Profile } from '@/api/schemas'
+import type { LeaveRequest, Profile } from '@/api/schemas'
+import { DataTable, type Column } from '@/components/DataTable'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { Button } from '@/components/ui/button'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { ApprovalStatusBadge } from '@/components/StatusBadges'
+import { PersonCell } from '@/components/PersonCell'
+import { ApprovalStatusBadge, LeaveTypeBadge } from '@/components/StatusBadges'
 import { approverLabel } from '@/features/approvals/permissions'
-import { formatDateRange, leaveTypeLabels } from '@/lib/format'
+import { formatDateRange } from '@/lib/format'
 import { toastError, toastInfo } from '@/stores/toast'
 import { canCancelLeave } from './permissions'
 
@@ -34,61 +35,54 @@ export function LeaveTable({ me, scope }: { me: Profile; scope: LeaveScope }) {
   if (leaves.isError) {
     return <ErrorNotice error={leaves.error} onRetry={() => void leaves.refetch()} />
   }
-  if (leaves.data.length === 0) {
-    return <p className="text-sm text-muted-foreground">Belum ada pengajuan cuti atau izin.</p>
+
+  const columns: Column<LeaveRequest>[] = [
+    { header: 'Jenis', cell: (leave) => <LeaveTypeBadge type={leave.leave_type} />, kind: scope === 'mine' ? 'lead' : undefined },
+    { header: 'Tanggal', cell: (leave) => formatDateRange(leave.start_date, leave.end_date) },
+    { header: 'Durasi', cell: (leave) => `${String(leave.days_count)} hari` },
+    {
+      header: 'Alasan',
+      cell: (leave) => (
+        <>
+          {leave.reason}
+          {leave.review_note !== null ? <p className="text-xs text-muted-foreground">Catatan: {leave.review_note}</p> : null}
+        </>
+      ),
+      kind: 'long',
+    },
+    { header: 'Penyetuju', cell: (leave) => approverLabel(leave, leave.reviewed_by, nameOf) },
+    { header: 'Status', cell: (leave) => <ApprovalStatusBadge status={leave.status} /> },
+  ]
+  const employee: Column<LeaveRequest> = {
+    header: 'Karyawan',
+    cell: (leave) => <PersonCell userId={leave.user_id} name={leave.user_name} />,
+    kind: 'lead',
+  }
+
+  function cancelButton(leave: LeaveRequest) {
+    const approvalId = canCancelLeave(me, leave) ? leave.approval_id : null
+    return approvalId === null ? null : (
+      <Button
+        size="xs"
+        variant="outline"
+        disabled={cancel.isPending}
+        onClick={() => {
+          cancel.mutate(approvalId)
+        }}
+      >
+        Batalkan
+      </Button>
+    )
   }
 
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          {scope === 'all' ? <TableHead>Karyawan</TableHead> : null}
-          <TableHead>Jenis</TableHead>
-          <TableHead>Tanggal</TableHead>
-          <TableHead>Durasi</TableHead>
-          <TableHead>Alasan</TableHead>
-          <TableHead>Penyetuju</TableHead>
-          <TableHead>Status</TableHead>
-          {scope === 'mine' ? <TableHead className="text-right">Aksi</TableHead> : null}
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {leaves.data.map((leave) => {
-          const approvalId = canCancelLeave(me, leave) ? leave.approval_id : null
-          return (
-            <TableRow key={leave.id}>
-              {scope === 'all' ? <TableCell className="font-medium">{leave.user_name}</TableCell> : null}
-              <TableCell>{leaveTypeLabels[leave.leave_type]}</TableCell>
-              <TableCell>{formatDateRange(leave.start_date, leave.end_date)}</TableCell>
-              <TableCell>{leave.days_count} hari</TableCell>
-              <TableCell className="max-w-xs whitespace-normal">
-                {leave.reason}
-                {leave.review_note !== null ? <p className="text-xs text-muted-foreground">Catatan: {leave.review_note}</p> : null}
-              </TableCell>
-              <TableCell>{approverLabel(leave, leave.reviewed_by, nameOf)}</TableCell>
-              <TableCell>
-                <ApprovalStatusBadge status={leave.status} />
-              </TableCell>
-              {scope === 'mine' ? (
-                <TableCell className="text-right">
-                  {approvalId !== null ? (
-                    <Button
-                      size="xs"
-                      variant="outline"
-                      disabled={cancel.isPending}
-                      onClick={() => {
-                        cancel.mutate(approvalId)
-                      }}
-                    >
-                      Batalkan
-                    </Button>
-                  ) : null}
-                </TableCell>
-              ) : null}
-            </TableRow>
-          )
-        })}
-      </TableBody>
-    </Table>
+    <DataTable
+      label="Pengajuan cuti dan izin"
+      columns={scope === 'all' ? [employee, ...columns] : columns}
+      rows={leaves.data}
+      rowKey={(leave) => leave.id}
+      actions={scope === 'mine' ? cancelButton : undefined}
+      empty="Belum ada pengajuan cuti atau izin."
+    />
   )
 }

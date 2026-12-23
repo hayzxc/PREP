@@ -18,6 +18,8 @@ import {
   statusLabels,
 } from '@/lib/format'
 import {
+  AccessBadge,
+  AccountStatusBadge,
   ApprovalStatusBadge,
   AttendanceStatusBadge,
   EmploymentStatusBadge,
@@ -47,10 +49,20 @@ const cases: [string, ReactElement][] = [
   ]),
   ...leaveTypeSchema.options.map((type): [string, ReactElement] => [leaveTypeLabels[type], <LeaveTypeBadge type={type} />]),
   ['Terlambat', <OverdueBadge />],
+  ['Aktif', <AccountStatusBadge active />],
+  ['Nonaktif', <AccountStatusBadge active={false} />],
+  ['Bisa diakses', <AccessBadge revoked={false} />],
+  ['Akses dicabut', <AccessBadge revoked />],
 ]
 
 it.each(cases)('UI-10: status %s ditampilkan dengan ikon dan teks', (label, badge) => {
   const { container } = render(badge)
   expect(container.textContent).toBe(label)
   expect(container.querySelectorAll('svg')).toHaveLength(1)
+})
+
+it('UI-10: halaman hanya menampilkan status lewat StatusBadges', () => {
+  const pages = import.meta.glob<string>(['../features/**/*.tsx'], { query: '?raw', import: 'default', eager: true })
+  expect(Object.keys(pages).length).toBeGreaterThan(30)
+  expect(Object.keys(pages).filter((path) => pages[path]?.includes("ui/badge'"))).toEqual([])
 })

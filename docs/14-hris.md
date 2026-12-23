@@ -9,7 +9,7 @@ Terkait: [05-hak-akses.md](05-hak-akses.md), [04-api.md](04-api.md), [13-persetu
 | Beranda | Ringkasan sesuai peran | Semua |
 | Cuti & Izin | Ajukan cuti atau izin, status pengajuan, absensi sendiri | Staff, kepala divisi, HR |
 | HRIS | Data karyawan, absensi, cuti dan izin, penggajian | Admin dan HR; kepala divisi hanya data karyawan dan absensi divisinya |
-| Profil | Foto profil, data kepegawaian sendiri, slip gaji | Semua |
+| Profil (di menu akun) | Foto profil, password, data kepegawaian sendiri, slip gaji | Semua |
 
 Isi Beranda:
 
@@ -43,6 +43,7 @@ Isi Beranda:
 
 - Data kepegawaian diubah oleh admin dan HR. Perubahan divisi atau jabatan dicatat sebagai mutasi, dan perpindahan divisi ikut memindahkan keanggotaan channel divisi. Perpindahan divisi lewat `PATCH /users/{id}` juga dicatat sebagai mutasi, berlaku pada tanggal hari itu menurut zona waktu kantor.
 - Kepala divisi melihat karyawan divisinya tanpa email, rekening, gaji, tunjangan, dan jatah cuti.
+- Data karyawan bisa dicari berdasarkan nama atau NIK. Pencarian berjalan di klien atas data yang sudah dikirim server.
 - Satu periode penggajian per bulan. Draf dibuat dari gaji pokok dan tunjangan karyawan aktif, lalu bisa diubah per orang.
 - Gaji pokok, tunjangan, lembur, dan potongan masing-masing maksimal Rp1.000.000.000.000, baik di data karyawan maupun di item penggajian.
 - Setelah difinalisasi, periode tidak bisa diubah dan slip gaji muncul di halaman Profil masing-masing.

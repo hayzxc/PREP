@@ -1,17 +1,20 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { PencilIcon } from 'lucide-react'
 import { useState, type SubmitEvent } from 'react'
 import { createUser, updateUser } from '@/api/endpoints'
 import { queryKeys, useDivisions, useUsers } from '@/api/queries'
 import { roleSchema, type Division, type Role, type User } from '@/api/schemas'
+import { DataTable, type Column } from '@/components/DataTable'
 import { ErrorNotice, InlineError } from '@/components/ErrorNotice'
-import { Badge } from '@/components/ui/badge'
+import { PersonCell } from '@/components/PersonCell'
+import { RowActions } from '@/components/RowActions'
+import { AccountStatusBadge } from '@/components/StatusBadges'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatDateTime, roleLabels } from '@/lib/format'
 import { toastInfo } from '@/stores/toast'
 import { buildUserPatch, placementError } from './userPatch'
@@ -25,6 +28,15 @@ export function UsersPanel({ selfId }: { selfId: string }) {
   const divisionName = (id: string | null) =>
     id === null ? '-' : (divisions.data?.find((division) => division.id === id)?.name ?? 'Tidak dikenal')
 
+  const columns: Column<User>[] = [
+    { header: 'Nama', cell: (user) => <PersonCell userId={user.id} name={user.name} />, kind: 'lead' },
+    { header: 'Email', cell: (user) => user.email ?? '-' },
+    { header: 'Peran', cell: (user) => roleLabels[user.role] },
+    { header: 'Divisi', cell: (user) => divisionName(user.division_id) },
+    { header: 'Status', cell: (user) => <AccountStatusBadge active={user.is_active} /> },
+    { header: 'Dibuat', cell: (user) => (user.created_at ? formatDateTime(user.created_at) : '-') },
+  ]
+
   return (
     <div className="space-y-4">
       <Button
@@ -34,48 +46,31 @@ export function UsersPanel({ selfId }: { selfId: string }) {
       >
         Buat akun
       </Button>
-      {users.isError ? (
-        <ErrorNotice error={users.error} onRetry={() => void users.refetch()} />
-      ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Nama</TableHead>
-              <TableHead>Email</TableHead>
-              <TableHead>Peran</TableHead>
-              <TableHead>Divisi</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Dibuat</TableHead>
-              <TableHead className="text-right">Aksi</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {(users.data ?? []).map((user) => (
-              <TableRow key={user.id}>
-                <TableCell>{user.name}</TableCell>
-                <TableCell>{user.email ?? '-'}</TableCell>
-                <TableCell>{roleLabels[user.role]}</TableCell>
-                <TableCell>{divisionName(user.division_id)}</TableCell>
-                <TableCell>
-                  {user.is_active ? <Badge variant="secondary">Aktif</Badge> : <Badge variant="destructive">Nonaktif</Badge>}
-                </TableCell>
-                <TableCell>{user.created_at ? formatDateTime(user.created_at) : '-'}</TableCell>
-                <TableCell className="text-right">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      setEditing({ mode: 'edit', user })
-                    }}
-                  >
-                    Ubah
-                  </Button>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      )}
+      {users.isPending ? <p className="text-sm text-muted-foreground">Memuat akun...</p> : null}
+      {users.isError ? <ErrorNotice error={users.error} onRetry={() => void users.refetch()} /> : null}
+      {users.data ? (
+        <DataTable
+          label="Akun"
+          columns={columns}
+          rows={users.data}
+          rowKey={(row) => row.id}
+          actions={(row) => (
+            <RowActions
+              name={row.name}
+              actions={[
+                {
+                  label: 'Ubah',
+                  icon: PencilIcon,
+                  onSelect: () => {
+                    setEditing({ mode: 'edit', user: row })
+                  },
+                },
+              ]}
+            />
+          )}
+          empty="Belum ada akun."
+        />
+      ) : null}
       {editing ? (
         <UserDialog
           editing={editing}

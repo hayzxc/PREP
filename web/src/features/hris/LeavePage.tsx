@@ -1,4 +1,5 @@
 import type { Profile } from '@/api/schemas'
+import { Page } from '@/components/Page'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { AttendanceTable, TodayAttendanceCard } from './Attendance'
 import { LeaveBalanceText } from './LeaveBalanceText'
@@ -7,14 +8,7 @@ import { LeaveTable } from './LeaveTable'
 
 export function LeavePage({ me }: { me: Profile }) {
   return (
-    <div className="h-full space-y-6 overflow-y-auto p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-lg font-semibold">Cuti & Izin</h1>
-          <LeaveBalanceText />
-        </div>
-        <LeaveButtons me={me} />
-      </div>
+    <Page title="Cuti & Izin" subtitle={<LeaveBalanceText />} actions={<LeaveButtons me={me} />}>
       <Card>
         <CardHeader>
           <CardTitle>Pengajuan saya</CardTitle>
@@ -32,6 +26,6 @@ export function LeavePage({ me }: { me: Profile }) {
           <AttendanceTable scope="mine" />
         </CardContent>
       </Card>
-    </div>
+    </Page>
   )
 }

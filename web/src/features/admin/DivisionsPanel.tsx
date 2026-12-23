@@ -1,15 +1,19 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { PencilIcon } from 'lucide-react'
 import { useState, type SubmitEvent } from 'react'
 import { createDivision, renameDivision } from '@/api/endpoints'
 import { queryKeys, useDivisions } from '@/api/queries'
 import type { Division } from '@/api/schemas'
+import { DataTable, type Column } from '@/components/DataTable'
 import { ErrorNotice, InlineError } from '@/components/ErrorNotice'
+import { RowActions } from '@/components/RowActions'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { toastInfo } from '@/stores/toast'
+
+const columns: Column<Division>[] = [{ header: 'Nama divisi', cell: (division) => division.name, kind: 'lead' }]
 
 export function DivisionsPanel() {
   const client = useQueryClient()
@@ -50,36 +54,31 @@ export function DivisionsPanel() {
         </Button>
       </form>
       <InlineError error={create.error} />
-      {divisions.isError ? (
-        <ErrorNotice error={divisions.error} onRetry={() => void divisions.refetch()} />
-      ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Nama divisi</TableHead>
-              <TableHead className="w-24 text-right">Aksi</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {(divisions.data ?? []).map((division) => (
-              <TableRow key={division.id}>
-                <TableCell>{division.name}</TableCell>
-                <TableCell className="text-right">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      setEditing(division)
-                    }}
-                  >
-                    Ubah
-                  </Button>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      )}
+      {divisions.isPending ? <p className="text-sm text-muted-foreground">Memuat divisi...</p> : null}
+      {divisions.isError ? <ErrorNotice error={divisions.error} onRetry={() => void divisions.refetch()} /> : null}
+      {divisions.data ? (
+        <DataTable
+          label="Divisi"
+          columns={columns}
+          rows={divisions.data}
+          rowKey={(row) => row.id}
+          actions={(row) => (
+            <RowActions
+              name={row.name}
+              actions={[
+                {
+                  label: 'Ubah nama',
+                  icon: PencilIcon,
+                  onSelect: () => {
+                    setEditing(row)
+                  },
+                },
+              ]}
+            />
+          )}
+          empty="Belum ada divisi."
+        />
+      ) : null}
       {editing ? (
         <RenameDivisionDialog
           division={editing}

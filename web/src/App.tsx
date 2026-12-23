@@ -1,14 +1,17 @@
 import { QueryClientProvider, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { useEffect, useRef } from 'react'
+import { lazy, Suspense, useEffect, useRef } from 'react'
 import { setUnauthenticatedHandler } from '@/api/client'
 import { queryKeys, useMe } from '@/api/queries'
 import type { Profile } from '@/api/schemas'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { Toaster } from '@/components/Toaster'
 import { LoginPage } from '@/features/auth/LoginPage'
-import { Shell } from '@/features/shell/Shell'
 import { discardSessionData, endSession } from '@/features/shell/session'
 import { useSessionStore } from '@/stores/session'
+
+const Shell = lazy(() => import('@/features/shell/Shell').then((module) => ({ default: module.Shell })))
+
+const loading = <p className="mt-24 text-center text-sm text-muted-foreground">Memuat...</p>
 
 function useSessionExpiry() {
   const client = useQueryClient()
@@ -42,7 +45,11 @@ function Root() {
   useSessionExpiry()
   useDiscardOnUserChange(me.data?.id ?? null)
   if (me.data) {
-    return <Shell me={me.data} />
+    return (
+      <Suspense fallback={loading}>
+        <Shell me={me.data} />
+      </Suspense>
+    )
   }
   if (me.data === null) {
     return <LoginPage />
@@ -54,7 +61,7 @@ function Root() {
       </div>
     )
   }
-  return <p className="mt-24 text-center text-sm text-muted-foreground">Memuat...</p>
+  return loading
 }
 
 export function App({ client }: { client: QueryClient }) {

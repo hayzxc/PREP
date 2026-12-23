@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { PlusIcon } from 'lucide-react'
+import { PencilIcon, PlusIcon } from 'lucide-react'
 import { useState, type SubmitEvent } from 'react'
 import {
   createPayrollPeriod,
@@ -10,8 +10,11 @@ import {
 import { describeError } from '@/api/errors'
 import { hrisQueryKeys, usePayrollPeriod, usePayrollPeriods } from '@/api/queries'
 import type { PayrollItem } from '@/api/schemas'
+import { DataTable, type Column } from '@/components/DataTable'
 import { ErrorNotice, InlineError } from '@/components/ErrorNotice'
-import { Badge } from '@/components/ui/badge'
+import { PersonCell } from '@/components/PersonCell'
+import { RowActions } from '@/components/RowActions'
+import { PayrollStatusBadge } from '@/components/StatusBadges'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import {
@@ -24,10 +27,28 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
-import { formatCurrency, formatDateTime, formatMonth, payrollStatusLabels } from '@/lib/format'
+import { formatCurrency, formatDateTime, formatMonth } from '@/lib/format'
 import { toastError, toastInfo } from '@/stores/toast'
+import { PeriodList } from './PeriodList'
+
+function nameOf(item: PayrollItem): string {
+  return item.user_name ?? item.user_id
+}
+
+const itemColumns: Column<PayrollItem>[] = [
+  { header: 'Karyawan', cell: (item) => <PersonCell userId={item.user_id} name={nameOf(item)} />, kind: 'lead' },
+  { header: 'Divisi', cell: (item) => item.division_name ?? '-' },
+  { header: 'Gaji Pokok', cell: (item) => formatCurrency(item.base_salary), kind: 'number' },
+  { header: 'Tunjangan', cell: (item) => formatCurrency(item.allowances), kind: 'number' },
+  { header: 'Lembur', cell: (item) => formatCurrency(item.overtime_pay), kind: 'number' },
+  { header: 'Potongan', cell: (item) => formatCurrency(item.deductions), kind: 'number' },
+  {
+    header: 'Gaji Bersih',
+    cell: (item) => <span className="font-semibold">{formatCurrency(item.net_salary)}</span>,
+    kind: 'number',
+  },
+]
 
 export function PayrollPanel() {
   const client = useQueryClient()
@@ -64,10 +85,10 @@ export function PayrollPanel() {
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[280px_1fr]">
-      <aside className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-medium text-muted-foreground">Periode Payroll</h2>
+    <div className="grid items-start gap-3 lg:grid-cols-[16rem_minmax(0,1fr)]">
+      <PeriodList
+        title="Periode payroll"
+        action={
           <Button
             size="xs"
             onClick={() => {
@@ -77,35 +98,15 @@ export function PayrollPanel() {
             <PlusIcon />
             Buat periode
           </Button>
-        </div>
-        {periods.data.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Belum ada periode payroll.</p>
-        ) : (
-          <ul className="divide-y rounded-lg border">
-            {periods.data.map((period) => (
-              <li key={period.id}>
-                <button
-                  type="button"
-                  className={`flex w-full items-center justify-between px-3 py-2.5 text-left text-sm ${
-                    effectiveId === period.id ? 'bg-muted font-medium' : 'hover:bg-muted'
-                  }`}
-                  onClick={() => {
-                    setSelectedId(period.id)
-                  }}
-                >
-                  <div>
-                    <p>{formatMonth(period.period_month)}</p>
-                    <p className="text-xs text-muted-foreground">{period.item_count} karyawan</p>
-                  </div>
-                  <Badge variant={period.status === 'finalized' ? 'secondary' : 'outline'}>
-                    {payrollStatusLabels[period.status]}
-                  </Badge>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </aside>
+        }
+        periods={periods.data}
+        selectedId={effectiveId}
+        onSelect={setSelectedId}
+        empty="Belum ada periode payroll."
+        hint={(period) => `${String(period.item_count)} karyawan`}
+      >
+        {(period) => <PayrollStatusBadge status={period.status} />}
+      </PeriodList>
 
       <div>
         {detail.isError ? <ErrorNotice error={detail.error} onRetry={() => void detail.refetch()} /> : null}
@@ -115,9 +116,7 @@ export function PayrollPanel() {
               <div>
                 <div className="flex items-center gap-2">
                   <CardTitle className="text-base">Payroll {formatMonth(detail.data.period_month)}</CardTitle>
-                  <Badge variant={detail.data.status === 'finalized' ? 'secondary' : 'outline'}>
-                    {payrollStatusLabels[detail.data.status]}
-                  </Badge>
+                  <PayrollStatusBadge status={detail.data.status} />
                 </div>
                 <p className="mt-1 text-xs text-muted-foreground">
                   Total Kotor: {formatCurrency(detail.data.total_gross)} · Total Bersih:{' '}
@@ -137,46 +136,31 @@ export function PayrollPanel() {
               ) : null}
             </CardHeader>
             <CardContent>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Karyawan</TableHead>
-                    <TableHead>Divisi</TableHead>
-                    <TableHead>Gaji Pokok</TableHead>
-                    <TableHead>Tunjangan</TableHead>
-                    <TableHead>Lembur</TableHead>
-                    <TableHead>Potongan</TableHead>
-                    <TableHead>Gaji Bersih</TableHead>
-                    {detail.data.status === 'draft' ? <TableHead className="text-right">Aksi</TableHead> : null}
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {detail.data.items.map((item) => (
-                    <TableRow key={item.id}>
-                      <TableCell className="font-medium">{item.user_name ?? item.user_id}</TableCell>
-                      <TableCell>{item.division_name ?? '-'}</TableCell>
-                      <TableCell>{formatCurrency(item.base_salary)}</TableCell>
-                      <TableCell>{formatCurrency(item.allowances)}</TableCell>
-                      <TableCell>{formatCurrency(item.overtime_pay)}</TableCell>
-                      <TableCell>{formatCurrency(item.deductions)}</TableCell>
-                      <TableCell className="font-medium">{formatCurrency(item.net_salary)}</TableCell>
-                      {detail.data.status === 'draft' ? (
-                        <TableCell className="text-right">
-                          <Button
-                            size="xs"
-                            variant="outline"
-                            onClick={() => {
-                              setEditingItem(item)
-                            }}
-                          >
-                            Ubah
-                          </Button>
-                        </TableCell>
-                      ) : null}
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+              <DataTable
+                label={`Rincian payroll ${formatMonth(detail.data.period_month)}`}
+                columns={itemColumns}
+                rows={detail.data.items}
+                rowKey={(item) => item.id}
+                actions={
+                  detail.data.status === 'draft'
+                    ? (item) => (
+                        <RowActions
+                          name={nameOf(item)}
+                          actions={[
+                            {
+                              label: 'Ubah',
+                              icon: PencilIcon,
+                              onSelect: () => {
+                                setEditingItem(item)
+                              },
+                            },
+                          ]}
+                        />
+                      )
+                    : undefined
+                }
+                empty="Tidak ada karyawan di periode ini."
+              />
             </CardContent>
           </Card>
         ) : null}

@@ -3,14 +3,17 @@ import { useState } from 'react'
 import { clockIn, clockOut, type AttendanceScope } from '@/api/endpoints'
 import { describeError } from '@/api/errors'
 import { useAttendanceList, useTodayAttendance } from '@/api/queries'
+import type { AttendanceRecord } from '@/api/schemas'
+import { DataTable, type Column } from '@/components/DataTable'
 import { ErrorNotice } from '@/components/ErrorNotice'
-import { Badge } from '@/components/ui/badge'
+import { Facts } from '@/components/Facts'
+import { PersonCell } from '@/components/PersonCell'
+import { AttendanceStatusBadge } from '@/components/StatusBadges'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { attendanceStatusLabels, formatDate, formatTime } from '@/lib/format'
+import { formatDate, formatTime } from '@/lib/format'
 import { toastError, toastInfo } from '@/stores/toast'
 
 export function TodayAttendanceCard() {
@@ -40,10 +43,12 @@ export function TodayAttendanceCard() {
       </CardHeader>
       <CardContent className="space-y-3">
         {today.isError ? <ErrorNotice error={today.error} onRetry={() => void today.refetch()} /> : null}
-        <p>
-          Masuk: <span className="font-medium">{clockedIn === null ? '-' : formatTime(clockedIn)}</span>, pulang:{' '}
-          <span className="font-medium">{clockedOut === null ? '-' : formatTime(clockedOut)}</span>
-        </p>
+        <Facts
+          items={[
+            ['Masuk', clockedIn === null ? '-' : formatTime(clockedIn)],
+            ['Pulang', clockedOut === null ? '-' : formatTime(clockedOut)],
+          ]}
+        />
         {today.data && clockedOut === null ? (
           <div className="flex flex-wrap items-center gap-2">
             <Input
@@ -76,10 +81,27 @@ function currentMonth(): string {
   return `${String(now.getFullYear())}-${String(now.getMonth() + 1).padStart(2, '0')}`
 }
 
+const employee: Column<AttendanceRecord> = {
+  header: 'Karyawan',
+  cell: (record) => <PersonCell userId={record.user_id} name={record.user_name ?? '-'} />,
+  kind: 'lead',
+}
+
+const columns: Column<AttendanceRecord>[] = [
+  { header: 'Masuk', cell: (record) => (record.clock_in_at === null ? '-' : formatTime(record.clock_in_at)) },
+  { header: 'Pulang', cell: (record) => (record.clock_out_at === null ? '-' : formatTime(record.clock_out_at)) },
+  { header: 'Status', cell: (record) => <AttendanceStatusBadge status={record.status} /> },
+  { header: 'Catatan', cell: (record) => record.note ?? '-', kind: 'long' },
+]
+
 export function AttendanceTable({ scope }: { scope: AttendanceScope }) {
   const [month, setMonth] = useState(currentMonth)
   const attendance = useAttendanceList(scope, month)
-  const rows = attendance.data ?? []
+  const date: Column<AttendanceRecord> = {
+    header: 'Tanggal',
+    cell: (record) => formatDate(record.date),
+    kind: scope === 'mine' ? 'lead' : undefined,
+  }
 
   return (
     <div className="space-y-3">
@@ -99,36 +121,14 @@ export function AttendanceTable({ scope }: { scope: AttendanceScope }) {
       </div>
       {attendance.isPending ? <p className="text-sm text-muted-foreground">Memuat absensi...</p> : null}
       {attendance.isError ? <ErrorNotice error={attendance.error} onRetry={() => void attendance.refetch()} /> : null}
-      {attendance.isSuccess && rows.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Belum ada absensi di bulan ini.</p>
-      ) : null}
-      {rows.length > 0 ? (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Tanggal</TableHead>
-              {scope === 'mine' ? null : <TableHead>Karyawan</TableHead>}
-              <TableHead>Masuk</TableHead>
-              <TableHead>Pulang</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Catatan</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.map((record) => (
-              <TableRow key={record.id}>
-                <TableCell>{formatDate(record.date)}</TableCell>
-                {scope === 'mine' ? null : <TableCell className="font-medium">{record.user_name ?? '-'}</TableCell>}
-                <TableCell>{record.clock_in_at === null ? '-' : formatTime(record.clock_in_at)}</TableCell>
-                <TableCell>{record.clock_out_at === null ? '-' : formatTime(record.clock_out_at)}</TableCell>
-                <TableCell>
-                  <Badge variant="secondary">{attendanceStatusLabels[record.status]}</Badge>
-                </TableCell>
-                <TableCell className="whitespace-normal">{record.note ?? '-'}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+      {attendance.isSuccess ? (
+        <DataTable
+          label="Absensi"
+          columns={scope === 'mine' ? [date, ...columns] : [employee, date, ...columns]}
+          rows={attendance.data}
+          rowKey={(record) => record.id}
+          empty="Belum ada absensi di bulan ini."
+        />
       ) : null}
     </div>
   )

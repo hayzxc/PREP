@@ -1,7 +1,8 @@
 import { useAuditLogs, useUserDirectory } from '@/api/queries'
+import type { AuditEntry } from '@/api/schemas'
+import { DataTable, type Column } from '@/components/DataTable'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { Button } from '@/components/ui/button'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatDateTime } from '@/lib/format'
 
 function detailText(detail: unknown): string {
@@ -16,40 +17,39 @@ export function AuditPanel() {
   const { nameOf } = useUserDirectory()
   const entries = logs.data?.pages.flatMap((page) => page.items) ?? []
 
+  const columns: Column<AuditEntry>[] = [
+    { header: 'Waktu', cell: (entry) => formatDateTime(entry.created_at), kind: 'lead' },
+    { header: 'Pelaku', cell: (entry) => nameOf(entry.actor_id) },
+    { header: 'Aksi', cell: (entry) => <span className="font-mono text-xs">{entry.action}</span> },
+    {
+      header: 'Target',
+      cell: (entry) => (
+        <span className="text-xs">
+          {entry.target_type}: <span className="font-mono">{entry.target_id}</span>
+        </span>
+      ),
+    },
+    {
+      header: 'Detail',
+      cell: (entry) => (
+        <span className="block max-w-md truncate font-mono text-xs @max-xl/table:whitespace-normal" title={detailText(entry.detail)}>
+          {detailText(entry.detail)}
+        </span>
+      ),
+    },
+  ]
+
   if (logs.isError && entries.length === 0) {
     return <ErrorNotice error={logs.error} onRetry={() => void logs.refetch()} />
   }
 
   return (
     <div className="space-y-3">
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Waktu</TableHead>
-            <TableHead>Pelaku</TableHead>
-            <TableHead>Aksi</TableHead>
-            <TableHead>Target</TableHead>
-            <TableHead>Detail</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {entries.map((entry) => (
-            <TableRow key={entry.id}>
-              <TableCell className="whitespace-nowrap">{formatDateTime(entry.created_at)}</TableCell>
-              <TableCell>{nameOf(entry.actor_id)}</TableCell>
-              <TableCell className="font-mono text-xs">{entry.action}</TableCell>
-              <TableCell className="text-xs">
-                {entry.target_type}: <span className="font-mono">{entry.target_id}</span>
-              </TableCell>
-              <TableCell className="max-w-md truncate font-mono text-xs" title={detailText(entry.detail)}>
-                {detailText(entry.detail)}
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-      {logs.isPending ? <p className="text-sm text-muted-foreground">Memuat audit log...</p> : null}
-      {!logs.isPending && entries.length === 0 ? <p className="text-sm text-muted-foreground">Belum ada catatan.</p> : null}
+      {logs.isPending ? (
+        <p className="text-sm text-muted-foreground">Memuat audit log...</p>
+      ) : (
+        <DataTable label="Audit log" columns={columns} rows={entries} rowKey={(entry) => String(entry.id)} empty="Belum ada catatan." />
+      )}
       {logs.isError && entries.length > 0 ? <ErrorNotice error={logs.error} /> : null}
       {logs.hasNextPage ? (
         <Button variant="outline" disabled={logs.isFetchingNextPage} onClick={() => void logs.fetchNextPage()}>

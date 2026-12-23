@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { HistoryIcon, PencilIcon } from 'lucide-react'
 import { useState, type SubmitEvent } from 'react'
 import { updateEmployee, type UpdateEmployeeInput } from '@/api/endpoints'
 import { hrisQueryKeys, queryKeys, useDivisions, useEmployeeMutations, useEmployees } from '@/api/queries'
@@ -9,8 +10,11 @@ import {
   type EmploymentStatus,
   type Profile,
 } from '@/api/schemas'
+import { DataTable, type Column } from '@/components/DataTable'
 import { ErrorNotice, InlineError } from '@/components/ErrorNotice'
-import { Badge } from '@/components/ui/badge'
+import { PersonCell } from '@/components/PersonCell'
+import { RowActions, type RowAction } from '@/components/RowActions'
+import { EmploymentStatusBadge } from '@/components/StatusBadges'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -23,19 +27,30 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { employmentStatusLabels, formatCurrency, formatDate } from '@/lib/format'
+import { employmentStatusLabels, formatDate } from '@/lib/format'
 import { toastInfo } from '@/stores/toast'
 import { buildEmployeePatch, isMutation } from './employeePatch'
+import { amountText } from './employeeText'
+import { MutationTable } from './MutationTable'
 import { canRequestLeave, managesHr } from './permissions'
+
+const privateColumns: Column<Employee>[] = [
+  { header: 'Gaji Pokok', cell: (employee) => amountText(employee.base_salary), kind: 'number' },
+  { header: 'Tunjangan', cell: (employee) => amountText(employee.allowances), kind: 'number' },
+  { header: 'Jatah Cuti', cell: quotaText, kind: 'number' },
+]
+
+function matches(employee: Employee, search: string): boolean {
+  const wanted = search.trim().toLowerCase()
+  return [employee.name, employee.employee_code ?? ''].some((text) => text.toLowerCase().includes(wanted))
+}
 
 export function EmployeesPanel({ me }: { me: Profile }) {
   const canEdit = managesHr(me.role)
-  const showSalary = managesHr(me.role)
-  const showQuota = managesHr(me.role)
   const divisionFilter = me.role === 'head' && me.division_id !== null ? me.division_id : undefined
   const employees = useEmployees(true, divisionFilter)
   const divisions = useDivisions()
+  const [search, setSearch] = useState('')
   const [editing, setEditing] = useState<Employee | null>(null)
   const [historyOf, setHistoryOf] = useState<Employee | null>(null)
 
@@ -46,89 +61,59 @@ export function EmployeesPanel({ me }: { me: Profile }) {
     return divisions.data?.find((division) => division.id === divisionId)?.name ?? 'Tidak dikenal'
   }
 
+  const columns: Column<Employee>[] = [
+    { header: 'Nama', cell: (employee) => <PersonCell userId={employee.user_id} name={employee.name} />, kind: 'lead' },
+    { header: 'NIK', cell: (employee) => employee.employee_code ?? '-' },
+    { header: 'Divisi', cell: (employee) => employee.division_name ?? divisionName(employee.division_id) },
+    { header: 'Jabatan', cell: (employee) => employee.job_title ?? '-' },
+    { header: 'Status', cell: (employee) => <EmploymentStatusBadge status={employee.employment_status} /> },
+    { header: 'Bergabung', cell: (employee) => (employee.joined_at ? formatDate(employee.joined_at) : '-') },
+    ...(canEdit ? privateColumns : []),
+  ]
+
+  function actionsFor(employee: Employee): RowAction[] {
+    const history: RowAction = {
+      label: 'Riwayat mutasi',
+      icon: HistoryIcon,
+      onSelect: () => {
+        setHistoryOf(employee)
+      },
+    }
+    const edit: RowAction = {
+      label: 'Ubah data',
+      icon: PencilIcon,
+      onSelect: () => {
+        setEditing(employee)
+      },
+    }
+    return canEdit ? [edit, history] : [history]
+  }
+
   return (
     <div className="space-y-4">
       {employees.isPending ? <p className="text-sm text-muted-foreground">Memuat daftar karyawan...</p> : null}
       {employees.isError ? <ErrorNotice error={employees.error} onRetry={() => void employees.refetch()} /> : null}
       {employees.data ? (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>NIK</TableHead>
-              <TableHead>Nama</TableHead>
-              <TableHead>Divisi</TableHead>
-              <TableHead>Jabatan</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Bergabung</TableHead>
-              {showSalary ? <TableHead>Gaji Pokok</TableHead> : null}
-              {showSalary ? <TableHead>Tunjangan</TableHead> : null}
-              {showQuota ? <TableHead>Jatah Cuti</TableHead> : null}
-              <TableHead className="text-right">Aksi</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {employees.data.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={7 + (showSalary ? 2 : 0) + (showQuota ? 1 : 0)} className="text-center text-muted-foreground">
-                  Belum ada data karyawan.
-                </TableCell>
-              </TableRow>
-            ) : (
-              employees.data.map((employee) => (
-                <TableRow key={employee.user_id}>
-                  <TableCell>{employee.employee_code ?? '-'}</TableCell>
-                  <TableCell className="font-medium">{employee.name}</TableCell>
-                  <TableCell>{employee.division_name ?? divisionName(employee.division_id)}</TableCell>
-                  <TableCell>{employee.job_title ?? '-'}</TableCell>
-                  <TableCell>
-                    <Badge variant={employee.employment_status === 'active' ? 'secondary' : 'outline'}>
-                      {employmentStatusLabels[employee.employment_status]}
-                    </Badge>
-                  </TableCell>
-                  <TableCell>{employee.joined_at ? formatDate(employee.joined_at) : '-'}</TableCell>
-                  {showSalary ? (
-                    <TableCell>
-                      {employee.base_salary !== undefined && employee.base_salary !== null
-                        ? formatCurrency(employee.base_salary)
-                        : '-'}
-                    </TableCell>
-                  ) : null}
-                  {showSalary ? (
-                    <TableCell>
-                      {employee.allowances !== undefined && employee.allowances !== null
-                        ? formatCurrency(employee.allowances)
-                        : '-'}
-                    </TableCell>
-                  ) : null}
-                  {showQuota ? <TableCell>{quotaText(employee)}</TableCell> : null}
-                  <TableCell className="text-right">
-                    <div className="flex justify-end gap-1">
-                      <Button
-                        size="xs"
-                        variant="outline"
-                        onClick={() => {
-                          setHistoryOf(employee)
-                        }}
-                      >
-                        Mutasi
-                      </Button>
-                      {canEdit ? (
-                        <Button
-                          size="xs"
-                          onClick={() => {
-                            setEditing(employee)
-                          }}
-                        >
-                          Ubah
-                        </Button>
-                      ) : null}
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
+        <>
+          <Input
+            type="search"
+            aria-label="Cari nama atau NIK"
+            placeholder="Cari nama atau NIK"
+            className="sm:max-w-xs"
+            value={search}
+            onChange={(event) => {
+              setSearch(event.target.value)
+            }}
+          />
+          <DataTable
+            label="Data karyawan"
+            columns={columns}
+            rows={employees.data.filter((employee) => matches(employee, search))}
+            rowKey={(employee) => employee.user_id}
+            actions={(employee) => <RowActions name={employee.name} actions={actionsFor(employee)} />}
+            empty={search.trim() === '' ? 'Belum ada data karyawan.' : `Tidak ada karyawan dengan nama atau NIK "${search.trim()}".`}
+          />
+        </>
       ) : null}
 
       {editing ? (
@@ -293,6 +278,7 @@ function EditEmployeeDialog({
               <Label htmlFor="emp-status">Status Kepegawaian</Label>
               <NativeSelect
                 id="emp-status"
+                className="w-full"
                 value={status}
                 onChange={(event) => {
                   const parsed = employmentStatusSchema.safeParse(event.target.value)
@@ -312,6 +298,7 @@ function EditEmployeeDialog({
               <Label htmlFor="emp-division">Divisi</Label>
               <NativeSelect
                 id="emp-division"
+                className="w-full"
                 value={divisionId}
                 onChange={(event) => {
                   setDivisionId(event.target.value)
@@ -494,42 +481,14 @@ function MutationHistoryDialog({
         }
       }}
     >
-      <DialogContent className="sm:max-w-2xl">
+      <DialogContent className="sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>Riwayat Mutasi: {employee.name}</DialogTitle>
           <DialogDescription>Catatan perpindahan divisi dan perubahan jabatan.</DialogDescription>
         </DialogHeader>
         {mutations.isPending ? <p className="text-sm text-muted-foreground">Memuat riwayat...</p> : null}
         {mutations.isError ? <ErrorNotice error={mutations.error} onRetry={() => void mutations.refetch()} /> : null}
-        {mutations.data?.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Belum ada riwayat mutasi.</p>
-        ) : null}
-        {(mutations.data?.length ?? 0) > 0 ? (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Tanggal Efektif</TableHead>
-                <TableHead>Divisi Asal</TableHead>
-                <TableHead>Divisi Tujuan</TableHead>
-                <TableHead>Jabatan Asal</TableHead>
-                <TableHead>Jabatan Tujuan</TableHead>
-                <TableHead>Alasan</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {(mutations.data ?? []).map((item) => (
-                <TableRow key={item.id}>
-                  <TableCell>{formatDate(item.effective_date)}</TableCell>
-                  <TableCell>{divisionName(item.from_division_id)}</TableCell>
-                  <TableCell>{divisionName(item.to_division_id)}</TableCell>
-                  <TableCell>{item.from_job_title ?? '-'}</TableCell>
-                  <TableCell>{item.to_job_title ?? '-'}</TableCell>
-                  <TableCell>{item.reason ?? '-'}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        ) : null}
+        {mutations.data ? <MutationTable mutations={mutations.data} divisionName={divisionName} /> : null}
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>
             Tutup

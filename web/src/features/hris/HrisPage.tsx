@@ -1,4 +1,5 @@
 import type { Profile } from '@/api/schemas'
+import { Page } from '@/components/Page'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { AttendanceTable } from './Attendance'
 import { EmployeesPanel } from './EmployeesPanel'
@@ -9,8 +10,7 @@ import { managesHr } from './permissions'
 export function HrisPage({ me }: { me: Profile }) {
   const manages = managesHr(me.role)
   return (
-    <div className="h-full overflow-y-auto p-6">
-      <h1 className="mb-4 text-lg font-semibold">HRIS</h1>
+    <Page title="HRIS">
       <Tabs defaultValue="employees">
         <TabsList>
           <TabsTrigger value="employees">Data karyawan</TabsTrigger>
@@ -35,6 +35,6 @@ export function HrisPage({ me }: { me: Profile }) {
           </TabsContent>
         ) : null}
       </Tabs>
-    </div>
+    </Page>
   )
 }

@@ -41,6 +41,11 @@ Nama produk yang dilihat pengguna adalah **PRERP**: di web, judul tab, aplikasi 
 - Daftar dan isinya tampil berdampingan di layar lebar. Di bawah 768px keduanya bergantian: isi memenuhi layar dan punya tombol kembali.
 - Daftar atau isi yang kosong memakai `EmptyState`, dengan kalimat yang menjelaskan langkah berikutnya.
 
+## Tabel
+
+- Semua tabel memakai `DataTable`. Kalau ruang tabel kurang dari 36rem, tiap baris menjadi kartu dengan label tiap kolom. Ukurannya mengikuti ruang tabel, bukan lebar layar.
+- Aksi di tabel HRIS dan Administrasi ada di tombol "⋯" tiap baris (`RowActions`). Satu aksi pada data sendiri, seperti membatalkan cuti atau mencabut akses file, tetap berupa tombol.
+
 ## Status
 
 - Status selalu ditulis dengan ikon dan teks lewat `StatusBadges`, tidak pernah hanya dengan warna.
@@ -57,3 +62,4 @@ Nama produk yang dilihat pengguna adalah **PRERP**: di web, judul tab, aplikasi 
 - UI-08: Aplikasi dibuka di Chat.
 - UI-09: Di layar sempit, daftar dan detail bergantian dengan tombol kembali.
 - UI-10: Status ditampilkan dengan ikon dan teks.
+- UI-11: Di layar sempit, tabel menjadi kartu dengan label tiap kolom.

@@ -1,3 +1,4 @@
+import { Page } from '@/components/Page'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { Profile } from '@/api/schemas'
 import { AuditPanel } from './AuditPanel'
@@ -7,8 +8,7 @@ import { UsersPanel } from './UsersPanel'
 
 export function AdminPage({ me }: { me: Profile }) {
   return (
-    <div className="h-full overflow-y-auto p-6">
-      <h1 className="mb-4 text-lg font-semibold">Administrasi</h1>
+    <Page title="Administrasi">
       <Tabs defaultValue="users">
         <TabsList>
           <TabsTrigger value="users">Akun</TabsTrigger>
@@ -29,6 +29,6 @@ export function AdminPage({ me }: { me: Profile }) {
           <AuditPanel />
         </TabsContent>
       </Tabs>
-    </div>
+    </Page>
   )
 }

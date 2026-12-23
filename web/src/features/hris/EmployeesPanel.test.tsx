@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { setTransportForTest, type ApiRequest } from '@/api/client'
@@ -55,6 +55,11 @@ afterEach(() => {
   setTransportForTest(null)
 })
 
+async function chooseAction(action: string) {
+  await userEvent.click(await screen.findByRole('button', { name: 'Aksi untuk Budi' }))
+  await userEvent.click(screen.getByRole('menuitem', { name: action }))
+}
+
 async function openDialog() {
   const client = createAppQueryClient()
   render(
@@ -62,7 +67,7 @@ async function openDialog() {
       <EmployeesPanel me={makeProfile('hr')} />
     </QueryClientProvider>,
   )
-  await userEvent.click(await screen.findByRole('button', { name: 'Ubah' }))
+  await chooseAction('Ubah data')
   await screen.findByRole('option', { name: 'Gudang' })
   return client
 }
@@ -157,7 +162,7 @@ describe('jatah cuti karyawan', () => {
       </QueryClientProvider>,
     )
     expect(await screen.findByText('Sisa cuti 2027: 12 dari 12 hari')).toBeTruthy()
-    await userEvent.click(await screen.findByRole('button', { name: 'Ubah' }))
+    await chooseAction('Ubah data')
     change('Jatah Cuti per Tahun (hari)', '15')
     await userEvent.click(screen.getByRole('button', { name: 'Simpan' }))
     expect(await screen.findByText('Sisa cuti 2027: 15 dari 15 hari')).toBeTruthy()
@@ -181,8 +186,54 @@ describe('jatah cuti karyawan', () => {
     showPanel('hr')
     expect(await screen.findByRole('columnheader', { name: 'Jatah Cuti' })).toBeTruthy()
     expect(within(screen.getByRole('table')).queryByText('12 hari')).toBeNull()
-    await userEvent.click(screen.getByRole('button', { name: 'Ubah' }))
+    await chooseAction('Ubah data')
     expect(await screen.findByLabelText('Telepon')).toBeTruthy()
     expect(screen.queryByLabelText('Jatah Cuti per Tahun (hari)')).toBeNull()
+  })
+})
+
+describe('daftar karyawan', () => {
+  const colleague: Employee = { ...employee, user_id: ids.third, name: 'Citra Dewi', employee_code: 'K-20' }
+  const names = () =>
+    screen
+      .getAllByRole('row')
+      .slice(1)
+      .map((row) => within(row).getByRole('button').getAttribute('aria-label'))
+
+  async function search(text: string) {
+    setTransportForTest((req) => Promise.resolve({ status: 200, body: { items: req.path === '/divisions' ? [] : [employee, colleague] } }))
+    showPanel('hr')
+    await screen.findByRole('button', { name: 'Aksi untuk Citra Dewi' })
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Cari nama atau NIK' }), text)
+  }
+
+  it.each(['citra', 'k-20', '  DEWI '])('karyawan dicari berdasarkan nama atau NIK: "%s"', async (text) => {
+    await search(text)
+    expect(names()).toEqual(['Aksi untuk Citra Dewi'])
+  })
+
+  it('pencarian tanpa hasil menjelaskan apa yang dicari', async () => {
+    await search('zzz')
+    expect(screen.getByText('Tidak ada karyawan dengan nama atau NIK "zzz".')).toBeTruthy()
+  })
+
+  it('fokus kembali ke tombol aksi setelah dialognya ditutup', async () => {
+    showPanel('hr')
+    await chooseAction('Riwayat mutasi')
+    await screen.findByRole('dialog')
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Aksi untuk Budi' }))
+    })
+  })
+
+  it('HR mendapat aksi ubah dan mutasi, kepala divisi hanya mutasi', async () => {
+    showPanel('hr')
+    await userEvent.click(await screen.findByRole('button', { name: 'Aksi untuk Budi' }))
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Ubah data', 'Riwayat mutasi'])
+    cleanup()
+    showPanel('head')
+    await userEvent.click(await screen.findByRole('button', { name: 'Aksi untuk Budi' }))
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Riwayat mutasi'])
   })
 })

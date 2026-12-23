@@ -1,6 +1,6 @@
 # Redesign UI PRERP
 
-**Status:** ready-for-agent
+**Status:** done, kecuali pemeriksaan desktop
 
 ## Problem Statement
 

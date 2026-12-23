@@ -1,10 +1,12 @@
+import { UsersRoundIcon } from 'lucide-react'
 import { useState } from 'react'
 import { useAdminChannels, useDivisions, useUserDirectory } from '@/api/queries'
 import type { Conversation, Profile } from '@/api/schemas'
+import { ChannelIcon } from '@/components/ChannelIcon'
+import { DataTable, type Column } from '@/components/DataTable'
 import { ErrorNotice } from '@/components/ErrorNotice'
-import { Badge } from '@/components/ui/badge'
+import { RowActions } from '@/components/RowActions'
 import { Button } from '@/components/ui/button'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { MembersDialog } from '@/features/chat/MembersDialog'
 import { NewChannelDialog } from '@/features/chat/NewConversationDialogs'
 import { toastInfo } from '@/stores/toast'
@@ -16,6 +18,10 @@ function typeLabel(conversation: Conversation): string {
   return conversation.is_default ? 'Divisi (otomatis)' : 'Divisi'
 }
 
+function channelName(channel: Conversation): string {
+  return channel.name ?? 'Channel tanpa nama'
+}
+
 export function ChannelsPanel({ me }: { me: Profile }) {
   const channels = useAdminChannels(true)
   const divisions = useDivisions()
@@ -25,6 +31,22 @@ export function ChannelsPanel({ me }: { me: Profile }) {
   const managing = channels.data?.find((channel) => channel.id === managingId) ?? null
   const divisionName = (id: string | null) =>
     id === null ? '-' : (divisions.data?.find((division) => division.id === id)?.name ?? 'Tidak dikenal')
+
+  const columns: Column<Conversation>[] = [
+    {
+      header: 'Nama',
+      cell: (channel) => (
+        <span className="flex items-center gap-2.5">
+          <ChannelIcon channelId={channel.id} className="size-8" />
+          {channelName(channel)}
+        </span>
+      ),
+      kind: 'lead',
+    },
+    { header: 'Jenis', cell: typeLabel },
+    { header: 'Divisi', cell: (channel) => divisionName(channel.division_id) },
+    { header: 'Anggota', cell: (channel) => channel.member_ids.length, kind: 'number' },
+  ]
 
   return (
     <div className="space-y-4">
@@ -38,45 +60,31 @@ export function ChannelsPanel({ me }: { me: Profile }) {
       >
         Buat channel
       </Button>
-      {channels.isError ? (
-        <ErrorNotice error={channels.error} onRetry={() => void channels.refetch()} />
-      ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Nama</TableHead>
-              <TableHead>Jenis</TableHead>
-              <TableHead>Divisi</TableHead>
-              <TableHead>Anggota</TableHead>
-              <TableHead className="text-right">Aksi</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {(channels.data ?? []).map((channel) => (
-              <TableRow key={channel.id}>
-                <TableCell>{channel.name ?? 'Channel tanpa nama'}</TableCell>
-                <TableCell>
-                  <Badge variant={channel.is_default ? 'secondary' : 'outline'}>{typeLabel(channel)}</Badge>
-                </TableCell>
-                <TableCell>{divisionName(channel.division_id)}</TableCell>
-                <TableCell>{channel.member_ids.length}</TableCell>
-                <TableCell className="text-right">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      setManagingId(channel.id)
-                    }}
-                  >
-                    {channel.is_default ? 'Lihat anggota' : 'Kelola anggota'}
-                  </Button>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      )}
       {channels.isPending ? <p className="text-sm text-muted-foreground">Memuat channel...</p> : null}
+      {channels.isError ? <ErrorNotice error={channels.error} onRetry={() => void channels.refetch()} /> : null}
+      {channels.data ? (
+        <DataTable
+          label="Channel"
+          columns={columns}
+          rows={channels.data}
+          rowKey={(row) => row.id}
+          actions={(row) => (
+            <RowActions
+              name={channelName(row)}
+              actions={[
+                {
+                  label: row.is_default ? 'Lihat anggota' : 'Kelola anggota',
+                  icon: UsersRoundIcon,
+                  onSelect: () => {
+                    setManagingId(row.id)
+                  },
+                },
+              ]}
+            />
+          )}
+          empty="Belum ada channel."
+        />
+      ) : null}
       {managing ? (
         <MembersDialog
           conversation={managing}

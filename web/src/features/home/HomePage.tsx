@@ -12,6 +12,7 @@ import {
 import { useApprovalList, useConversations, useHrisSummary, useLeaveBalance, useLeaves, useTaskList, useUserDirectory } from '@/api/queries'
 import type { Profile } from '@/api/schemas'
 import { ErrorNotice } from '@/components/ErrorNotice'
+import { Page } from '@/components/Page'
 import { PersonAvatar } from '@/components/PersonAvatar'
 import { LeaveTypeBadge } from '@/components/StatusBadges'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -238,14 +239,11 @@ export function HomePage({ me }: { me: Profile }) {
   const requestsLeave = canRequestLeave(me.role)
   const hr = managesHr(me.role)
   return (
-    <div className="h-full space-y-5 overflow-y-auto px-3 pt-2 pb-4 md:pt-4 md:pr-6 md:pb-6 md:pl-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Halo, {me.name}</h1>
-          <p className="text-sm text-muted-foreground">{formatToday()}</p>
-        </div>
-        {requestsLeave ? <LeaveButtons me={me} /> : null}
-      </div>
+    <Page
+      title={`Halo, ${me.name}`}
+      subtitle={<p className="text-sm text-muted-foreground">{formatToday()}</p>}
+      actions={requestsLeave ? <LeaveButtons me={me} /> : null}
+    >
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(10rem,100%),1fr))] gap-3">
         {decides ? <InboxTile /> : null}
         <UnreadTile />
@@ -264,6 +262,6 @@ export function HomePage({ me }: { me: Profile }) {
           {hr ? <AbsentCard /> : null}
         </div>
       ) : null}
-    </div>
+    </Page>
   )
 }
