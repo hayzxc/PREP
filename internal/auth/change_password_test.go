@@ -8,9 +8,12 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"inventaris-kantor.local/internal/auth"
 	"inventaris-kantor.local/internal/auth/password"
 	"inventaris-kantor.local/internal/contract"
+	"inventaris-kantor.local/internal/platform"
 	"inventaris-kantor.local/internal/platform/apitest"
 	"inventaris-kantor.local/internal/platform/testdb"
 )
@@ -162,4 +165,45 @@ func TestPROF06_ChangesAuditedWithoutPasswords(t *testing.T) {
 	if n := testdb.Count(t, e.pool, leaks, strings.Join([]string{goodPhrase, wrongPhrase, newPhrase, "argon2id"}, "|")); n != 0 {
 		t.Fatalf("audit rows containing a password = %d", n)
 	}
+}
+
+func TestPROF07_ChangeSignsOutOtherDevices(t *testing.T) {
+	e := setup(t)
+	user := e.createUser(t, "budi@kantor.test", true)
+	used := testdb.SessionCookie(t, e.pool, user.ID)
+	laptop := testdb.SessionCookie(t, e.pool, user.ID)
+	phone := testdb.SessionCookie(t, e.pool, user.ID)
+	stranger := testdb.SessionCookie(t, e.pool, e.createUser(t, "sari@kantor.test", true).ID)
+	apitest.RequireStatus(t, apitest.Do(t, e.router, http.MethodPost, "/auth/logout", nil, phone), http.StatusNoContent)
+	before := len(e.publisher.disconnected())
+
+	apitest.RequireStatus(t, e.changePassword(t, used, goodPhrase, newPhrase), http.StatusNoContent)
+
+	apitest.RequireStatus(t, apitest.Do(t, e.router, http.MethodGet, "/me", nil, used), http.StatusOK)
+	apitest.RequireStatus(t, apitest.Do(t, e.router, http.MethodGet, "/me", nil, stranger), http.StatusOK)
+	apitest.RequireError(t, apitest.Do(t, e.router, http.MethodGet, "/me", nil, laptop), http.StatusUnauthorized, "unauthenticated")
+	if got, want := e.publisher.disconnected()[before:], []uuid.UUID{e.sessionID(t, laptop)}; !slices.Equal(got, want) {
+		t.Fatalf("disconnected = %v, want %v", got, want)
+	}
+}
+
+func TestPROF07_FailedChangeKeepsOtherDevices(t *testing.T) {
+	e := setup(t)
+	user := e.createUser(t, "budi@kantor.test", true)
+	used := testdb.SessionCookie(t, e.pool, user.ID)
+	laptop := testdb.SessionCookie(t, e.pool, user.ID)
+	apitest.RequireStatus(t, e.changePassword(t, used, wrongPhrase, newPhrase), http.StatusBadRequest)
+	apitest.RequireStatus(t, apitest.Do(t, e.router, http.MethodGet, "/me", nil, laptop), http.StatusOK)
+	if got := e.publisher.disconnected(); len(got) != 0 {
+		t.Fatalf("disconnected = %v, want none", got)
+	}
+}
+
+func (e env) sessionID(t *testing.T, cookie *http.Cookie) uuid.UUID {
+	t.Helper()
+	var id uuid.UUID
+	if err := e.pool.QueryRow(t.Context(), "select id from sessions where token_hash = $1", platform.HashSessionToken(cookie.Value)).Scan(&id); err != nil {
+		t.Fatalf("session id: %v", err)
+	}
+	return id
 }

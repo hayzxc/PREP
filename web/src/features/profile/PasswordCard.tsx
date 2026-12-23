@@ -27,7 +27,7 @@ export function PasswordCard({ me }: { me: Profile }) {
       setCurrent('')
       setNext('')
       setRepeat('')
-      toastInfo('Password diganti.')
+      toastInfo('Password diganti. Perangkat lain sudah dikeluarkan.')
     },
   })
 
@@ -87,7 +87,7 @@ export function PasswordCard({ me }: { me: Profile }) {
               }}
             />
             <p id="new-password-hint" className="text-xs text-muted-foreground">
-              8 sampai 128 karakter.
+              8 sampai 128 karakter. Perangkat lain akan dikeluarkan setelah password diganti.
             </p>
           </div>
           <div className="space-y-1.5">

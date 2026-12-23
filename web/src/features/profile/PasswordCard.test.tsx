@@ -53,6 +53,7 @@ describe('ganti password', () => {
     await waitFor(() => {
       expect(useToastStore.getState().toasts).toHaveLength(1)
     })
+    expect(useToastStore.getState().toasts[0]?.text).toBe('Password diganti. Perangkat lain sudah dikeluarkan.')
     expect(requests).toHaveLength(1)
     expect(requests[0]).toMatchObject({
       method: 'POST',

@@ -77,6 +77,7 @@ Format error selalu `{ "error": { "code": "...", "message": "..." } }`. Daftar l
 
 - **Agen atau klien**: `POST /api/v1/auth/logout` mencabut sesi itu, menutup WebSocket-nya, dan dijawab `204`.
 - **Server**: admin menonaktifkan user lewat `PATCH /users/{id}` dengan `is_active: false`. Semua sesinya dicabut dan semua WebSocket-nya diputus. Request berikutnya dijawab `401 unauthenticated`.
+- **User**: `POST /me/password` mencabut semua sesi lain milik user itu dan memutus WebSocket-nya. Sesi yang dipakai tetap berlaku.
 
 ## Catatan keamanan
 

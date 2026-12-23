@@ -7,7 +7,7 @@ where email = $1;
 insert into sessions (id, user_id, token_hash, expires_at)
 select sqlc.arg(id)::uuid, u.id, sqlc.arg(token_hash)::bytea, sqlc.arg(expires_at)::timestamptz
 from users u
-where u.id = sqlc.arg(user_id) and u.is_active
+where u.id = sqlc.arg(user_id) and u.is_active and u.password_hash = sqlc.arg(password_hash)
 for share of u;
 
 -- name: GetSessionActor :one
@@ -38,3 +38,9 @@ where id = $1;
 update users
 set password_hash = sqlc.arg(new_hash)
 where id = sqlc.arg(id) and password_hash = sqlc.arg(current_hash) and is_active;
+
+-- name: RevokeOtherSessions :many
+update sessions
+set revoked_at = now()
+where user_id = sqlc.arg(user_id) and id <> sqlc.arg(current_id) and revoked_at is null
+returning id;

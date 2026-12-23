@@ -4,7 +4,7 @@
 
 - Password di-hash dengan Argon2id. Panjang 8 sampai 128 karakter.
 - Login dibatasi: awal 5 kali gagal per 15 menit per akun dan per IP. Penghitung disimpan di memori, jadi hanya berlaku untuk satu instance.
-- Ganti password meminta password saat ini dan dibatasi 5 kali gagal per 15 menit per user. Penghitungnya terpisah dari login, juga di memori.
+- Ganti password meminta password saat ini dan dibatasi 5 kali gagal per 15 menit per user. Penghitungnya terpisah dari login, juga di memori. Semua sesi lain milik user itu dicabut dan WebSocket-nya diputus. Login dengan password lama yang sedang diproses ikut ditolak.
 - Token sesi acak; database hanya menyimpan hash-nya.
 - HTTPS wajib.
 - WebSocket dan request yang mengubah data memeriksa `Origin` (perlindungan CSRF).

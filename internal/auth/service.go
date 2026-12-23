@@ -116,16 +116,17 @@ func (s *Service) Login(ctx context.Context, email, plain, ip string) (LoginResu
 	}
 	expiresAt := s.now().Add(platform.SessionTTL).UTC()
 	created, err := s.q.CreateSession(ctx, store.CreateSessionParams{
-		ID:        uuid.New(),
-		UserID:    user.ID,
-		TokenHash: hash,
-		ExpiresAt: expiresAt,
+		ID:           uuid.New(),
+		UserID:       user.ID,
+		PasswordHash: user.PasswordHash,
+		TokenHash:    hash,
+		ExpiresAt:    expiresAt,
 	})
 	if err != nil {
 		return LoginResult{}, fmt.Errorf("create session: %w", err)
 	}
 	if created == 0 {
-		return LoginResult{}, s.failLogin(ctx, email, ip, "inactive")
+		return LoginResult{}, s.failLogin(ctx, email, ip, "account_changed")
 	}
 	profile, err := s.profile(ctx, user.ID)
 	if err != nil {
@@ -153,56 +154,53 @@ func (s *Service) failLogin(ctx context.Context, email, ip, reason string) error
 	return errInvalidCredentials
 }
 
-func (s *Service) ChangePassword(ctx context.Context, actor contract.Actor, current, next, ip string) error {
+func (s *Service) ChangePassword(ctx context.Context, actor contract.Actor, current, next, ip string) ([]uuid.UUID, error) {
 	if current == "" {
-		return platform.Validation("Password saat ini wajib diisi.")
+		return nil, platform.Validation("Password saat ini wajib diisi.")
 	}
 	if err := password.Validate(next); err != nil {
-		return err
+		return nil, err
 	}
 	if next == current {
-		return platform.Validation("Password baru harus berbeda dari password saat ini.")
+		return nil, platform.Validation("Password baru harus berbeda dari password saat ini.")
 	}
 	key := actor.ID.String()
 	reservedAt, ok := s.changeLimiter.reserve(key)
 	if !ok {
-		return platform.ErrRateLimited
+		return nil, platform.ErrRateLimited
 	}
-	changed, err := s.replacePassword(ctx, actor, current, next, ip)
-	if err != nil {
-		s.changeLimiter.release(reservedAt, key)
-		return err
-	}
-	if !changed {
+	revoked, err := s.replacePassword(ctx, actor, current, next, ip)
+	if errors.Is(err, errWrongCurrentPassword) {
 		if err := s.auditor.Log(ctx, &actor.ID, ActionPasswordChangeFailed, "user", key, map[string]string{"ip": ip}); err != nil {
-			return fmt.Errorf("audit failed password change: %w", err)
+			return nil, fmt.Errorf("audit failed password change: %w", err)
 		}
-		return errWrongCurrentPassword
+		return nil, errWrongCurrentPassword
 	}
 	s.changeLimiter.release(reservedAt, key)
-	return nil
+	return revoked, err
 }
 
-func (s *Service) replacePassword(ctx context.Context, actor contract.Actor, current, next, ip string) (bool, error) {
+func (s *Service) replacePassword(ctx context.Context, actor contract.Actor, current, next, ip string) ([]uuid.UUID, error) {
 	currentHash, err := s.q.GetPasswordHash(ctx, actor.ID)
 	if err != nil {
-		return false, fmt.Errorf("get password hash: %w", err)
+		return nil, fmt.Errorf("get password hash: %w", err)
 	}
 	match, err := password.Verify(current, currentHash)
 	if err != nil {
 		slog.WarnContext(ctx, "stored password hash is unusable", "user_id", actor.ID, "error", err)
-		return false, nil
+		return nil, errWrongCurrentPassword
 	}
 	if !match {
-		return false, nil
+		return nil, errWrongCurrentPassword
 	}
 	newHash, err := password.Hash(next)
 	if err != nil {
-		return false, fmt.Errorf("hash new password: %w", err)
+		return nil, fmt.Errorf("hash new password: %w", err)
 	}
-	changed := false
+	var revoked []uuid.UUID
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		rows, err := s.q.WithTx(tx).ChangePassword(ctx, store.ChangePasswordParams{
+		q := s.q.WithTx(tx)
+		rows, err := q.ChangePassword(ctx, store.ChangePasswordParams{
 			ID:          actor.ID,
 			CurrentHash: currentHash,
 			NewHash:     newHash,
@@ -211,18 +209,21 @@ func (s *Service) replacePassword(ctx context.Context, actor contract.Actor, cur
 			return fmt.Errorf("change password: %w", err)
 		}
 		if rows == 0 {
-			return nil
+			return errWrongCurrentPassword
 		}
-		changed = true
+		revoked, err = q.RevokeOtherSessions(ctx, store.RevokeOtherSessionsParams{UserID: actor.ID, CurrentID: actor.SessionID})
+		if err != nil {
+			return fmt.Errorf("revoke other sessions: %w", err)
+		}
 		if err := s.auditor.LogTx(ctx, tx, &actor.ID, ActionPasswordChanged, "user", actor.ID.String(), map[string]string{"ip": ip}); err != nil {
 			return fmt.Errorf("audit password change: %w", err)
 		}
 		return nil
 	})
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	return changed, nil
+	return revoked, nil
 }
 
 func (s *Service) Logout(ctx context.Context, token string) error {

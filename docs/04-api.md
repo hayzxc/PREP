@@ -41,7 +41,7 @@ Endpoint daftar mengembalikan `{ "items": [ ... ] }`. Endpoint dengan `before` m
 | `POST /auth/login` | `email`, `password` | Masuk |
 | `POST /auth/logout` | | Cabut sesi |
 | `GET /me` | | Profil sendiri, termasuk `avatar_id` |
-| `POST /me/password` | `current_password`, `new_password` | Ganti password sendiri. Password saat ini yang salah dijawab 400 `validation_error`, bukan 401 |
+| `POST /me/password` | `current_password`, `new_password` | Ganti password sendiri. Password saat ini yang salah dijawab 400 `validation_error`, bukan 401. Sesi lain milik user dicabut; sesi yang dipakai tetap berlaku |
 | `POST /me/avatar` | multipart `file` (JPG atau PNG, maks 2 MB) | Ganti foto profil. Menjawab `avatar_id` |
 | `DELETE /me/avatar` | | Hapus foto profil |
 | `GET /users/{id}/avatar` | | Foto profil (JPEG). `Cache-Control: private, no-cache` dengan `ETag` dari `avatar_id`; 304 jika `If-None-Match` cocok. 404 jika tidak ada |

@@ -60,7 +60,7 @@ Isi Beranda:
 
 - Setiap user mengganti passwordnya sendiri di halaman Profil dengan memasukkan password saat ini. Tidak ada yang bisa mengganti password orang lain.
 - Password baru 8 sampai 128 karakter dan harus berbeda dari password saat ini.
-- Setelah berhasil, user tetap masuk di perangkat yang dipakai.
+- Setelah berhasil, user tetap masuk di perangkat yang dipakai dan semua perangkat lainnya dikeluarkan.
 - Percobaan gagal dibatasi. Lihat [09-keamanan-deployment.md](09-keamanan-deployment.md).
 
 ## Kriteria terima
@@ -85,3 +85,4 @@ Isi Beranda:
 - [ ] PROF-04: Foto hanya bisa dibuka setelah login.
 - [ ] PROF-05: User mengganti passwordnya sendiri; password lama tidak berlaku lagi, dan dua penggantian bersamaan hanya menyimpan satu.
 - [ ] PROF-06: Password saat ini yang salah ditolak tanpa mengeluarkan user, dibatasi, dan dicatat di audit log tanpa isi password.
+- [ ] PROF-07: Mengganti password mengeluarkan semua perangkat lain, dan login dengan password lama yang sedang diproses ditolak.

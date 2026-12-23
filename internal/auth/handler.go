@@ -97,9 +97,13 @@ func (h *Handler) changePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ip := platform.ClientIP(r, h.trustProxy)
-	if err := h.svc.ChangePassword(r.Context(), actor, req.CurrentPassword, req.NewPassword, ip); err != nil {
+	revoked, err := h.svc.ChangePassword(r.Context(), actor, req.CurrentPassword, req.NewPassword, ip)
+	if err != nil {
 		platform.WriteError(w, r, err)
 		return
+	}
+	for _, sessionID := range revoked {
+		h.publisher.DisconnectSession(sessionID)
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

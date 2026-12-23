@@ -36,15 +36,16 @@ const createSession = `-- name: CreateSession :execrows
 insert into sessions (id, user_id, token_hash, expires_at)
 select $1::uuid, u.id, $2::bytea, $3::timestamptz
 from users u
-where u.id = $4 and u.is_active
+where u.id = $4 and u.is_active and u.password_hash = $5
 for share of u
 `
 
 type CreateSessionParams struct {
-	ID        uuid.UUID
-	TokenHash []byte
-	ExpiresAt time.Time
-	UserID    uuid.UUID
+	ID           uuid.UUID
+	TokenHash    []byte
+	ExpiresAt    time.Time
+	UserID       uuid.UUID
+	PasswordHash string
 }
 
 func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) (int64, error) {
@@ -53,6 +54,7 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) (i
 		arg.TokenHash,
 		arg.ExpiresAt,
 		arg.UserID,
+		arg.PasswordHash,
 	)
 	if err != nil {
 		return 0, err
@@ -148,6 +150,38 @@ func (q *Queries) GetSessionActor(ctx context.Context, tokenHash []byte) (GetSes
 		&i.Role,
 	)
 	return i, err
+}
+
+const revokeOtherSessions = `-- name: RevokeOtherSessions :many
+update sessions
+set revoked_at = now()
+where user_id = $1 and id <> $2 and revoked_at is null
+returning id
+`
+
+type RevokeOtherSessionsParams struct {
+	UserID    uuid.UUID
+	CurrentID uuid.UUID
+}
+
+func (q *Queries) RevokeOtherSessions(ctx context.Context, arg RevokeOtherSessionsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, revokeOtherSessions, arg.UserID, arg.CurrentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const revokeSession = `-- name: RevokeSession :exec
