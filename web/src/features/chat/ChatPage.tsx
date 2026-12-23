@@ -1,17 +1,20 @@
-import { FileUpIcon, HashIcon, MessageSquarePlusIcon, PlusIcon } from 'lucide-react'
+import { FileUpIcon, MessageSquarePlusIcon, PlusIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useConversations, useUserDirectory } from '@/api/queries'
 import type { Conversation, Profile } from '@/api/schemas'
 import { ErrorNotice } from '@/components/ErrorNotice'
-import { Badge } from '@/components/ui/badge'
-import { UserAvatar } from '@/components/UserAvatar'
+import { CountBadge } from '@/components/CountBadge'
+import { EmptyState } from '@/components/EmptyState'
 import { Button } from '@/components/ui/button'
 import { SendFileDialog } from '@/features/files/SendFileDialog'
+import { useNarrowScreen } from '@/lib/useNarrowScreen'
+import { cn } from '@/lib/utils'
 import { useChatStore } from '@/stores/chat'
 import { toastInfo } from '@/stores/toast'
+import { ConversationIcon } from './ConversationIcon'
 import { ConversationView } from './ConversationView'
 import { NewChannelDialog, NewDirectMessageDialog } from './NewConversationDialogs'
-import { channelTypesFor, conversationTitle, dmPartner } from './permissions'
+import { channelTypesFor, conversationTitle } from './permissions'
 
 type OpenDialog = 'dm' | 'channel' | 'file' | null
 
@@ -20,7 +23,7 @@ export function ChatPage({ me }: { me: Profile }) {
   const { users, byId, nameOf } = useUserDirectory()
   const activeId = useChatStore((state) => state.activeConversationId)
   const setActive = useChatStore((state) => state.setActiveConversation)
-  const presence = useChatStore((state) => state.presence)
+  const narrow = useNarrowScreen()
   const pruneTyping = useChatStore((state) => state.pruneTyping)
   const [dialog, setDialog] = useState<OpenDialog>(null)
 
@@ -55,106 +58,130 @@ export function ChatPage({ me }: { me: Profile }) {
   }
 
   function renderItem(conversation: Conversation) {
-    const partner = dmPartner(conversation, me.id)
     const selected = conversation.id === activeId
+    const unread = conversation.unread_count > 0
     return (
       <li key={conversation.id}>
         <button
           type="button"
-          className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm ${selected ? 'bg-accent font-medium text-accent-foreground' : 'hover:bg-secondary'}`}
+          aria-current={selected ? 'true' : undefined}
+          className={cn(
+            'flex min-h-12 w-full items-center gap-3 rounded-lg px-2 py-1 text-left text-sm hover:bg-secondary pointer-coarse:min-h-14',
+            unread && 'font-semibold',
+            selected && 'bg-accent font-medium text-accent-foreground hover:bg-accent forced-colors:outline-2',
+          )}
           onClick={() => {
             setActive(conversation.id)
           }}
         >
-          {partner !== null ? (
-            <span className="relative shrink-0">
-              <UserAvatar
-                userId={partner}
-                name={nameOf(partner)}
-                avatarId={byId.get(partner)?.avatar_id}
-                className="size-7 text-[0.625rem]"
-              />
-              <span
-                className={`absolute right-0 bottom-0 size-2 rounded-full ring-2 ring-card ${presence[partner] === true ? 'bg-online' : 'bg-muted-foreground/60'}`}
-                role="img"
-                aria-label={presence[partner] === true ? 'Online' : 'Offline'}
-              />
-            </span>
-          ) : (
-            <HashIcon className="size-3.5 shrink-0 text-muted-foreground" />
-          )}
+          <ConversationIcon conversation={conversation} selfId={me.id} byId={byId} nameOf={nameOf} />
           <span className="min-w-0 flex-1 truncate">{conversationTitle(conversation, me.id, nameOf)}</span>
-          {conversation.unread_count > 0 ? (
-            <Badge aria-label={`${String(conversation.unread_count)} pesan belum dibaca`}>
+          {unread ? (
+            <CountBadge aria-label={`${String(conversation.unread_count)} pesan belum dibaca`}>
               {conversation.unread_count > 99 ? '99+' : conversation.unread_count}
-            </Badge>
+            </CountBadge>
           ) : null}
         </button>
       </li>
     )
   }
 
-  return (
-    <div className="flex h-full min-h-0">
-      <aside className="flex w-72 shrink-0 flex-col border-r bg-card">
-        <div className="flex items-center gap-1 border-b p-2">
+  const listPanel = (
+    <section
+      aria-label="Daftar percakapan"
+      className="flex min-h-0 w-full shrink-0 flex-col overflow-hidden rounded-2xl bg-card shadow-card md:w-64 lg:w-76"
+    >
+      <div className="flex min-h-15 items-center gap-1.5 border-b py-2 pr-3 pl-4">
+        <h1 className="flex-1 text-base font-semibold">Chat</h1>
+        <Button
+          size="icon"
+          variant="ghost"
+          aria-label="Kirim file ke beberapa orang"
+          title="Kirim file ke beberapa orang"
+          onClick={() => {
+            setDialog('file')
+          }}
+        >
+          <FileUpIcon />
+        </Button>
+        {channelTypesFor(me.role).length > 0 ? (
           <Button
-            size="sm"
-            variant="outline"
-            className="flex-1"
+            size="icon"
+            variant="ghost"
+            aria-label="Buat channel"
+            title="Buat channel"
             onClick={() => {
-              setDialog('dm')
+              setDialog('channel')
             }}
           >
-            <MessageSquarePlusIcon />
-            Pesan baru
+            <PlusIcon />
           </Button>
-          {channelTypesFor(me.role).length > 0 ? (
+        ) : null}
+        <Button
+          size="icon"
+          aria-label="Pesan baru"
+          title="Pesan baru"
+          onClick={() => {
+            setDialog('dm')
+          }}
+        >
+          <MessageSquarePlusIcon />
+        </Button>
+      </div>
+      <div className="flex-1 overflow-y-auto p-2">
+        {conversations.isError ? <ErrorNotice error={conversations.error} onRetry={() => void conversations.refetch()} /> : null}
+        {conversations.isPending ? <p className="p-2 text-sm text-muted-foreground">Memuat percakapan...</p> : null}
+        <h2 className="px-2 pt-1.5 pb-1 text-xs font-semibold text-muted-foreground">Channel</h2>
+        <ul className="mb-3 space-y-0.5">
+          {conversations.isSuccess && channels.length === 0 ? (
+            <li className="px-2 text-sm text-muted-foreground">Belum ada channel.</li>
+          ) : null}
+          {channels.map(renderItem)}
+        </ul>
+        <h2 className="px-2 pb-1 text-xs font-semibold text-muted-foreground">Pesan langsung</h2>
+        <ul className="space-y-0.5">
+          {conversations.isSuccess && directs.length === 0 ? (
+            <li className="px-2 text-sm text-muted-foreground">Belum ada pesan langsung.</li>
+          ) : null}
+          {directs.map(renderItem)}
+        </ul>
+      </div>
+    </section>
+  )
+
+  return (
+    <div className="flex h-full min-h-0 gap-3 px-2 pb-2 md:pr-3 md:pb-3 md:pl-1">
+      {narrow && active ? null : listPanel}
+      {active ? (
+        <ConversationView
+          key={active.id}
+          conversation={active}
+          me={me}
+          byId={byId}
+          nameOf={nameOf}
+          onBack={
+            narrow
+              ? () => {
+                  setActive(null)
+                }
+              : undefined
+          }
+        />
+      ) : narrow ? null : (
+        <section className="min-w-0 flex-1 rounded-2xl bg-card shadow-card">
+          <EmptyState title="Pilih percakapan">
+            <p>Buka percakapan di daftar, atau mulai yang baru.</p>
             <Button
-              size="sm"
               variant="outline"
-              className="flex-1"
+              className="mt-2"
               onClick={() => {
-                setDialog('channel')
+                setDialog('dm')
               }}
             >
-              <PlusIcon />
-              Channel
+              Tulis pesan baru
             </Button>
-          ) : null}
-          <Button
-            size="icon-sm"
-            variant="outline"
-            aria-label="Kirim file ke beberapa orang"
-            title="Kirim file ke beberapa orang"
-            onClick={() => {
-              setDialog('file')
-            }}
-          >
-            <FileUpIcon />
-          </Button>
-        </div>
-        <div className="flex-1 overflow-y-auto p-2">
-          {conversations.isError ? <ErrorNotice error={conversations.error} onRetry={() => void conversations.refetch()} /> : null}
-          {conversations.isPending ? <p className="p-2 text-sm text-muted-foreground">Memuat percakapan...</p> : null}
-          <h3 className="px-2 pt-1 pb-1 text-xs font-semibold text-muted-foreground uppercase">Channel</h3>
-          <ul className="mb-3 space-y-0.5">
-            {channels.length === 0 ? <li className="px-2 text-xs text-muted-foreground">Belum ada channel.</li> : null}
-            {channels.map(renderItem)}
-          </ul>
-          <h3 className="px-2 pb-1 text-xs font-semibold text-muted-foreground uppercase">Pesan langsung</h3>
-          <ul className="space-y-0.5">
-            {directs.length === 0 ? <li className="px-2 text-xs text-muted-foreground">Belum ada pesan langsung.</li> : null}
-            {directs.map(renderItem)}
-          </ul>
-        </div>
-      </aside>
-      {active ? (
-        <ConversationView key={active.id} conversation={active} me={me} byId={byId} nameOf={nameOf} />
-      ) : (
-        <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
-          Pilih percakapan di sebelah kiri.
-        </div>
+          </EmptyState>
+        </section>
       )}
       {dialog === 'dm' ? (
         <NewDirectMessageDialog

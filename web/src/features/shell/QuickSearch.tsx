@@ -1,12 +1,12 @@
-import { HashIcon, SearchIcon } from 'lucide-react'
+import { SearchIcon } from 'lucide-react'
 import { useId, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { describeError } from '@/api/errors'
 import { useConversations, useUsers } from '@/api/queries'
 import type { Profile } from '@/api/schemas'
+import { ChannelIcon } from '@/components/ChannelIcon'
 import { UserAvatar } from '@/components/UserAvatar'
 import { useOpenDirectMessage } from '@/features/chat/directMessage'
 import { roleLabels } from '@/lib/format'
-import { identityClass } from '@/lib/identity'
 import { cn } from '@/lib/utils'
 import { useChatStore } from '@/stores/chat'
 import { useNavStore } from '@/stores/nav'
@@ -73,11 +73,7 @@ function useEntries(me: Profile): Entry[] {
       key: conversation.id,
       label: conversation.name ?? 'Channel tanpa nama',
       hint: 'Channel',
-      glyph: (
-        <span className={cn('flex size-7 shrink-0 items-center justify-center rounded-lg', identityClass(conversation.id))}>
-          <HashIcon className="size-4" />
-        </span>
-      ),
+      glyph: <ChannelIcon channelId={conversation.id} className="size-7 rounded-lg" />,
       open: () => {
         openConversation(conversation.id)
       },

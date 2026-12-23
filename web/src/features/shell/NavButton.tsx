@@ -1,3 +1,4 @@
+import { CountBadge } from '@/components/CountBadge'
 import { cn } from '@/lib/utils'
 import type { NavItem, View } from './nav'
 import type { NavCount } from './useNavCounts'
@@ -35,14 +36,9 @@ export function NavButton({ item, count, current, collapsed = false, onSelect }:
       <Icon className={cn('size-4.5 shrink-0', !current && 'text-muted-foreground')} />
       {collapsed ? null : <span className="min-w-0 flex-1 truncate">{item.label}</span>}
       {count ? (
-        <span
-          className={cn(
-            'min-w-5 rounded-full bg-primary px-1.5 text-center text-xs leading-5 font-semibold text-primary-foreground',
-            collapsed && 'absolute top-0.5 right-0.5 min-w-4 px-1 text-[0.6875rem] leading-4',
-          )}
-        >
+        <CountBadge className={collapsed ? 'absolute top-0.5 right-0.5 min-w-4 px-1 text-[0.6875rem] leading-4' : undefined}>
           {count.text}
-        </span>
+        </CountBadge>
       ) : null}
     </button>
   )

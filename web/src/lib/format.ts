@@ -23,6 +23,18 @@ export function formatTime(value: string): string {
   return timeOnly.format(new Date(value))
 }
 
+const localDate = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium' })
+
+export function formatDay(value: string): string {
+  const day = localDate.format(new Date(value))
+  const yesterday = new Date()
+  yesterday.setDate(yesterday.getDate() - 1)
+  if (day === localDate.format(new Date())) {
+    return 'Hari ini'
+  }
+  return day === localDate.format(yesterday) ? 'Kemarin' : day
+}
+
 export function formatDate(value: string): string {
   return dateOnly.format(new Date(value))
 }

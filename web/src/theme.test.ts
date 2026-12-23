@@ -71,7 +71,7 @@ function weakPairs(pairs: [string, string][], minimum: number): string[] {
 
 const sources = import.meta.glob<string>(['./**/*.tsx', '!./**/*.test.tsx'], { query: '?raw', import: 'default', eager: true })
 const directColor =
-  /(?:^|[\s'"`:])(?:bg|text|border|ring|fill|stroke|from|via|to|outline|divide|shadow|accent|caret|decoration)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|black|white)\b|#[0-9a-f]{6}\b|\bdark:/
+  /(?:^|[\s'"`:])(?:bg|text|border|ring|fill|stroke|from|via|to|outline|divide|shadow|accent|caret|decoration)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|black|white)\b|--color-[a-z]+-\d|#[0-9a-f]{6}\b|\bdark:/
 
 describe('tema', () => {
   it('UI-01: komponen hanya memakai token warna', () => {

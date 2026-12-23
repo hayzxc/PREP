@@ -47,8 +47,8 @@ export function ConversationFilesPanel({
   }
   const entries = loaded ? sharedFiles(messages) : []
   return (
-    <aside aria-label="File di percakapan" className="flex w-72 shrink-0 flex-col border-l bg-card">
-      <div className="flex items-center gap-2 border-b px-3 py-2.5">
+    <aside aria-label="File di percakapan" className="absolute inset-y-0 right-0 z-10 flex w-full shrink-0 flex-col bg-card shadow-float md:w-80 md:border-l xl:static xl:w-72 xl:shadow-none">
+      <div className="flex min-h-15 items-center gap-2 border-b py-2 pr-3 pl-4">
         <h3 className="flex-1 text-sm font-semibold">File di percakapan</h3>
         <Button size="icon-sm" variant="ghost" aria-label="Tutup panel file" onClick={onClose}>
           <XIcon />

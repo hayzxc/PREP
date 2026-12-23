@@ -123,6 +123,12 @@ describe('UI-06: bar bawah berisi paling banyak empat menu', () => {
   })
 })
 
+it('UI-08: aplikasi dibuka di Chat', async () => {
+  show('staff')
+  expect(await screen.findByRole('heading', { name: 'Chat' })).toBeTruthy()
+  expect(within(menu()).getByRole('button', { current: 'page' }).textContent).toContain('Chat')
+})
+
 describe('menu akun', () => {
   it('berisi Profil, mode tampilan, dan Keluar', async () => {
     show('staff')

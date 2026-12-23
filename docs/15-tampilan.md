@@ -35,6 +35,12 @@ Nama produk yang dilihat pengguna adalah **PRERP**: di web, judul tab, aplikasi 
 - Angka di menu Chat adalah jumlah pesan belum dibaca. Angka di Persetujuan adalah pengajuan yang menunggu keputusan pengguna; hanya diminta untuk kepala divisi dan admin.
 - Pencarian di atas halaman mencari menu, orang, dan channel dari data yang sudah dikirim server untuk pengguna itu. Isi pesan tidak dicari. Memilih orang membuka percakapan langsung.
 
+## Halaman daftar dan isi
+
+- Aplikasi dibuka di Chat.
+- Daftar dan isinya tampil berdampingan di layar lebar. Di bawah 768px keduanya bergantian: isi memenuhi layar dan punya tombol kembali.
+- Daftar atau isi yang kosong memakai `EmptyState`, dengan kalimat yang menjelaskan langkah berikutnya.
+
 ## Kriteria terima
 
 - UI-01: Komponen hanya memakai token warna.
@@ -44,3 +50,5 @@ Nama produk yang dilihat pengguna adalah **PRERP**: di web, judul tab, aplikasi 
 - UI-05: Menu mengikuti peran, menandai halaman aktif, dan menampilkan jumlah yang menunggu.
 - UI-06: Di layar sempit, paling banyak empat menu tampil di bawah; sisanya di "Lainnya".
 - UI-07: Pencarian hanya menampilkan menu yang boleh dibuka, orang aktif, dan channel yang diikuti.
+- UI-08: Aplikasi dibuka di Chat.
+- UI-09: Di layar sempit, daftar dan detail bergantian dengan tombol kembali.

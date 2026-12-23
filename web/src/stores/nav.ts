@@ -14,7 +14,7 @@ interface NavState {
 }
 
 export const useNavStore = create<NavState>()((set) => ({
-  view: 'home',
+  view: 'chat',
   taskId: null,
   approvalId: null,
   fileId: null,
@@ -31,6 +31,6 @@ export const useNavStore = create<NavState>()((set) => ({
     set({ fileId })
   },
   reset: () => {
-    set({ view: 'home', taskId: null, approvalId: null, fileId: null })
+    set({ view: 'chat', taskId: null, approvalId: null, fileId: null })
   },
 }))

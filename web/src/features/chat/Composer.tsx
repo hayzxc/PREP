@@ -1,4 +1,4 @@
-import { PaperclipIcon, SendIcon, XIcon } from 'lucide-react'
+import { PaperclipIcon, SendHorizontalIcon, XIcon } from 'lucide-react'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { User } from '@/api/schemas'
 import { Button } from '@/components/ui/button'
@@ -122,31 +122,31 @@ export function Composer({ members, replyTo, onCancelReply, onSend, onAttach, on
   const tooLong = length > MAX_MESSAGE_LENGTH
 
   return (
-    <div className="border-t bg-card p-3">
+    <div className="px-2 pb-2 md:px-3 md:pb-3">
       {replyTo ? (
         <div className="mb-2 flex items-start gap-2 rounded-lg border-l-4 border-brand bg-muted px-2 py-1 text-xs">
           <div className="min-w-0 flex-1">
             <span className="font-medium">Membalas {replyTo.senderName}</span>
             <p className="truncate text-muted-foreground">{replyTo.preview}</p>
           </div>
-          <button type="button" aria-label="Batal membalas" onClick={onCancelReply}>
-            <XIcon className="size-4" />
-          </button>
+          <Button size="icon-xs" variant="ghost" aria-label="Batal membalas" onClick={onCancelReply}>
+            <XIcon />
+          </Button>
         </div>
       ) : null}
       {uploading !== null ? <p className="mb-2 text-xs text-muted-foreground">Mengunggah {uploading}...</p> : null}
-      <div className="relative flex items-end gap-2">
+      <div className="relative flex items-end gap-1 rounded-2xl border border-input bg-card p-1 focus-within:border-ring focus-within:ring-1 focus-within:ring-ring">
         {suggestions.length > 0 ? (
           <ul
             role="listbox"
             aria-label="Sebut anggota"
-            className="absolute bottom-full left-10 z-10 mb-1 w-64 overflow-hidden rounded-lg border bg-popover shadow-md"
+            className="absolute bottom-full left-10 z-10 mb-1 w-64 overflow-hidden rounded-xl border bg-popover p-1 shadow-float"
           >
             {suggestions.map((member, index) => (
               <li key={member.id} role="option" aria-selected={index === highlight}>
                 <button
                   type="button"
-                  className={`w-full px-3 py-1.5 text-left text-sm ${index === highlight ? 'bg-muted' : ''}`}
+                  className={`min-h-9 w-full rounded-lg px-3 text-left text-sm pointer-coarse:min-h-11 ${index === highlight ? 'bg-accent text-accent-foreground' : ''}`}
                   onMouseDown={(event) => {
                     event.preventDefault()
                     choose(member)
@@ -185,9 +185,9 @@ export function Composer({ members, replyTo, onCancelReply, onSend, onAttach, on
           ref={textareaRef}
           rows={1}
           value={text}
-          placeholder="Tulis pesan. Ketik @ untuk menyebut anggota."
+          placeholder="Tulis pesan, @ untuk menyebut"
           aria-label="Tulis pesan"
-          className="max-h-40 min-h-9 flex-1 resize-none"
+          className="max-h-40 min-h-9 flex-1 resize-none border-0 bg-transparent px-1.5 focus-visible:outline-none pointer-coarse:min-h-11 pointer-coarse:py-2.5"
           onKeyDown={onKeyDown}
           onChange={(event) => {
             setText(event.target.value)
@@ -200,7 +200,7 @@ export function Composer({ members, replyTo, onCancelReply, onSend, onAttach, on
           }}
         />
         <Button type="button" size="icon" aria-label="Kirim" disabled={text.trim() === '' || tooLong} onClick={submit}>
-          <SendIcon />
+          <SendHorizontalIcon />
         </Button>
       </div>
       {length > MAX_MESSAGE_LENGTH - 200 ? (

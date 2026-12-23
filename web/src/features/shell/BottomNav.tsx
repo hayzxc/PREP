@@ -1,5 +1,6 @@
 import { EllipsisIcon } from 'lucide-react'
 import { useState } from 'react'
+import { CountBadge } from '@/components/CountBadge'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
 import type { NavItem, View } from './nav'
@@ -52,9 +53,9 @@ export function BottomNav({ items, counts, current, onSelect }: BottomNavProps) 
             </span>
             <span className="max-w-full truncate">{item.label}</span>
             {count ? (
-              <span className="absolute top-0.5 left-[calc(50%+0.375rem)] min-w-4 rounded-full bg-primary px-1 text-center text-[0.6875rem] leading-4 font-semibold text-primary-foreground">
+              <CountBadge className="absolute top-0.5 left-[calc(50%+0.375rem)] min-w-4 px-1 text-[0.6875rem] leading-4">
                 {count.text}
-              </span>
+              </CountBadge>
             ) : null}
           </button>
         )

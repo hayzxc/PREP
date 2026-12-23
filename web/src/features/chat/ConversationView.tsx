@@ -1,16 +1,19 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { FolderIcon, UsersIcon } from 'lucide-react'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { ArrowLeftIcon, FolderIcon, UsersIcon } from 'lucide-react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { describeError } from '@/api/errors'
 import { markConversationRead, uploadFile, type UploadTarget } from '@/api/endpoints'
 import type { Conversation, Message, Profile, User } from '@/api/schemas'
+import { EmptyState } from '@/components/EmptyState'
 import { Button } from '@/components/ui/button'
 import { createClientMsgIds } from '@/features/files/clientMsgId'
 import { trackSession } from '@/features/shell/session'
+import { formatDay } from '@/lib/format'
 import { sendTyping } from '@/realtime/useRealtime'
 import { conversationMessages, useChatStore } from '@/stores/chat'
 import { toastError } from '@/stores/toast'
 import { ConversationFilesPanel } from './ConversationFilesPanel'
+import { ConversationIcon } from './ConversationIcon'
 import { Composer, type ReplyTarget } from './Composer'
 import { MembersDialog } from './MembersDialog'
 import { MessageItem, PendingItem } from './MessageItem'
@@ -24,7 +27,10 @@ interface ConversationViewProps {
   me: Profile
   byId: Map<string, User>
   nameOf: (userId: string) => string
+  onBack?: (() => void) | undefined
 }
+
+const FILES_COVER_MESSAGES = '(width < 80rem)'
 
 function typeLabel(conversation: Conversation): string {
   switch (conversation.type) {
@@ -51,7 +57,7 @@ function usePageVisible(): boolean {
   return visible
 }
 
-export function ConversationView({ conversation, me, byId, nameOf }: ConversationViewProps) {
+export function ConversationView({ conversation, me, byId, nameOf, onBack }: ConversationViewProps) {
   const client = useQueryClient()
   const conversationId = conversation.id
   const entry = useChatStore((state) => conversationMessages(state, conversationId))
@@ -195,9 +201,12 @@ export function ConversationView({ conversation, me, byId, nameOf }: Conversatio
   }
 
   function showMessage(messageId: number) {
+    if (window.matchMedia(FILES_COVER_MESSAGES).matches) {
+      setFilesOpen(false)
+    }
     const row = scrollRef.current?.querySelector(`[data-message-id="${String(messageId)}"]`)
     row?.scrollIntoView({ block: 'center' })
-    row?.animate([{ backgroundColor: 'var(--color-sky-100)' }, { backgroundColor: 'transparent' }], 1500)
+    row?.animate([{ backgroundColor: 'var(--accent)' }, { backgroundColor: 'transparent' }], 1500)
   }
 
   const typingNames = Object.entries(typing ?? {})
@@ -205,23 +214,33 @@ export function ConversationView({ conversation, me, byId, nameOf }: Conversatio
     .map(([userId]) => nameOf(userId))
 
   return (
-    <div className="flex h-full min-w-0 flex-1">
+    <div className="relative flex h-full min-w-0 flex-1 overflow-hidden rounded-2xl bg-card shadow-card">
       <section className="flex h-full min-w-0 flex-1 flex-col">
-        <header className="flex items-center gap-3 border-b px-4 py-2.5">
+        <header className="flex min-h-15 items-center gap-2.5 border-b py-2 pr-3 pl-3 md:pl-4">
+          {onBack ? (
+            <Button variant="ghost" size="icon" className="-ml-2" aria-label="Kembali ke daftar" onClick={onBack}>
+              <ArrowLeftIcon />
+            </Button>
+          ) : null}
+          <ConversationIcon conversation={conversation} selfId={me.id} byId={byId} nameOf={nameOf} />
           <div className="min-w-0 flex-1">
-            <h2 className="truncate font-semibold">{conversationTitle(conversation, me.id, nameOf)}</h2>
-            <p className="text-xs text-muted-foreground">{typeLabel(conversation)}</p>
+            <h2 className="truncate text-base leading-tight font-semibold">{conversationTitle(conversation, me.id, nameOf)}</h2>
+            <p className="truncate text-xs text-muted-foreground">{typeLabel(conversation)}</p>
           </div>
           {conversation.type !== 'dm' ? (
             <Button
               variant="outline"
               size="sm"
+              aria-label={`${String(conversation.member_ids.length)} anggota`}
               onClick={() => {
                 setMembersOpen(true)
               }}
             >
               <UsersIcon />
-              {conversation.member_ids.length} anggota
+              <span>
+                {conversation.member_ids.length}
+                <span className="max-md:hidden"> anggota</span>
+              </span>
             </Button>
           ) : null}
           <Button
@@ -233,12 +252,12 @@ export function ConversationView({ conversation, me, byId, nameOf }: Conversatio
             }}
           >
             <FolderIcon />
-            File
+            <span className="max-md:sr-only">File</span>
           </Button>
         </header>
         <div
           ref={scrollRef}
-          className="flex-1 overflow-y-auto px-2 py-3"
+          className="flex-1 overflow-y-auto px-1 py-3 md:px-2"
           onScroll={(event) => {
             const element = event.currentTarget
             stickToBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < 80
@@ -271,21 +290,32 @@ export function ConversationView({ conversation, me, byId, nameOf }: Conversatio
           ) : null}
           {!entry.loaded && loadError === null ? <p className="p-4 text-sm text-muted-foreground">Memuat pesan...</p> : null}
           {entry.loaded && entry.messages.length === 0 && entry.pending.length === 0 ? (
-            <p className="p-4 text-sm text-muted-foreground">Belum ada pesan. Mulai percakapan.</p>
+            <EmptyState title="Belum ada pesan">
+              <p>Tulis pesan pertama atau kirim file di bawah.</p>
+            </EmptyState>
           ) : null}
           {entry.loaded
-            ? entry.messages.map((message, index) => (
-                <MessageItem
-                  key={message.id}
-                  message={message}
-                  continued={entry.messages[index - 1]?.sender_id === message.sender_id}
-                  replied={message.reply_to === null ? null : (messageById.get(message.reply_to) ?? null)}
-                  selfId={me.id}
-                  avatarId={byId.get(message.sender_id)?.avatar_id}
-                  nameOf={nameOf}
-                  onReply={reply}
-                />
-              ))
+            ? entry.messages.map((message, index) => {
+                const previous = entry.messages[index - 1]
+                const day = formatDay(message.created_at)
+                const newDay = previous === undefined || formatDay(previous.created_at) !== day
+                return (
+                  <Fragment key={message.id}>
+                    {newDay ? (
+                      <p className="mx-auto mt-3 mb-1 w-fit rounded-full bg-muted px-3 py-0.5 text-xs text-muted-foreground">{day}</p>
+                    ) : null}
+                    <MessageItem
+                      message={message}
+                      continued={!newDay && previous.sender_id === message.sender_id}
+                      replied={message.reply_to === null ? null : (messageById.get(message.reply_to) ?? null)}
+                      selfId={me.id}
+                      avatarId={byId.get(message.sender_id)?.avatar_id}
+                      nameOf={nameOf}
+                      onReply={reply}
+                    />
+                  </Fragment>
+                )
+              })
             : null}
           {entry.pending.map((pending) => (
             <PendingItem

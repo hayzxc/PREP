@@ -13,6 +13,7 @@ import {
 import { FileChip } from '@/features/files/FileChip'
 import { FileMenuItems } from '@/features/files/FileMenuItems'
 import { openContextMenuFrom } from '@/lib/contextMenu'
+import { identityTextClass } from '@/lib/identity'
 import { formatDateTime, formatTime } from '@/lib/format'
 import { toastError, toastInfo } from '@/stores/toast'
 import { bodyToPlainText } from './mention'
@@ -61,6 +62,7 @@ export function MessageItem({ message, continued, replied, selfId, avatarId, nam
           )}
           <MessageBubble
             own={own}
+            senderClass={identityTextClass(message.sender_id)}
             sender={own ? 'Anda' : nameOf(message.sender_id)}
             showSender={!continued}
             footer={
@@ -97,7 +99,7 @@ export function MessageItem({ message, continued, replied, selfId, avatarId, nam
           <Button
             size="icon-xs"
             variant="ghost"
-            className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+            className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
             aria-haspopup="menu"
             aria-label="Opsi pesan"
             onClick={(event) => {
