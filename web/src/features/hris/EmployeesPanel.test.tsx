@@ -115,8 +115,20 @@ describe('form ubah karyawan', () => {
     change('Jabatan', 'Manajer')
     change('Alasan Mutasi', 'Promosi')
     change('Jabatan', 'Analis')
-    change('Gaji Pokok (IDR)', '')
+    change('Gaji Pokok', '')
     expect(await save()).toEqual([{ base_salary: null }])
+  })
+
+  it('gaji dan tunjangan diketik dengan titik ribuan dan dikirim sebagai angka', async () => {
+    await openDialog()
+    const salary = screen.getByLabelText<HTMLInputElement>('Gaji Pokok')
+    const allowances = screen.getByLabelText<HTMLInputElement>('Tunjangan Tetap')
+    expect(salary.value).toBe('5.000.000')
+    await userEvent.clear(salary)
+    await userEvent.type(salary, '6250000')
+    await userEvent.type(allowances, '750000')
+    expect(allowances.value).toBe('750.000')
+    expect(await save()).toEqual([{ base_salary: 6_250_000, allowances: 750_000 }])
   })
 })
 

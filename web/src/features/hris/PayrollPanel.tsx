@@ -14,6 +14,7 @@ import { DataTable, type Column } from '@/components/DataTable'
 import { ErrorNotice, InlineError } from '@/components/ErrorNotice'
 import { PersonCell } from '@/components/PersonCell'
 import { RowActions } from '@/components/RowActions'
+import { RupiahInput } from '@/components/RupiahInput'
 import { PayrollStatusBadge } from '@/components/StatusBadges'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -311,18 +312,6 @@ function CreatePayrollPeriodDialog({
   )
 }
 
-function parseAmount(value: string): number | null {
-  const trimmed = value.trim()
-  if (trimmed === '') {
-    return null
-  }
-  const parsed = Number(trimmed)
-  if (!Number.isInteger(parsed) || parsed < 0) {
-    return null
-  }
-  return parsed
-}
-
 function EditPayrollItemDialog({
   periodId,
   item,
@@ -334,10 +323,10 @@ function EditPayrollItemDialog({
   onClose: () => void
   onSaved: () => void
 }) {
-  const [baseSalary, setBaseSalary] = useState(String(item.base_salary))
-  const [allowances, setAllowances] = useState(String(item.allowances))
-  const [overtimePay, setOvertimePay] = useState(String(item.overtime_pay))
-  const [deductions, setDeductions] = useState(String(item.deductions))
+  const [baseSalary, setBaseSalary] = useState<number | null>(item.base_salary)
+  const [allowances, setAllowances] = useState<number | null>(item.allowances)
+  const [overtimePay, setOvertimePay] = useState<number | null>(item.overtime_pay)
+  const [deductions, setDeductions] = useState<number | null>(item.deductions)
   const [note, setNote] = useState(item.note ?? '')
   const [formError, setFormError] = useState<string | null>(null)
 
@@ -351,20 +340,16 @@ function EditPayrollItemDialog({
 
   function handleSubmit(event: SubmitEvent) {
     event.preventDefault()
-    const base = parseAmount(baseSalary)
-    const allow = parseAmount(allowances)
-    const overtime = parseAmount(overtimePay)
-    const deduct = parseAmount(deductions)
-    if (base === null || allow === null || overtime === null || deduct === null) {
-      setFormError('Semua nominal harus berupa bilangan bulat non-negatif.')
+    if (baseSalary === null || allowances === null || overtimePay === null || deductions === null) {
+      setFormError('Isi semua nominal. Tulis 0 kalau tidak ada.')
       return
     }
     setFormError(null)
     mutation.mutate({
-      base_salary: base,
-      allowances: allow,
-      overtime_pay: overtime,
-      deductions: deduct,
+      base_salary: baseSalary,
+      allowances,
+      overtime_pay: overtimePay,
+      deductions,
       note: note.trim() === '' ? null : note.trim(),
     })
   }
@@ -386,48 +371,20 @@ function EditPayrollItemDialog({
         <form onSubmit={handleSubmit} className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1">
-              <Label htmlFor="item-base">Gaji Pokok (IDR)</Label>
-              <Input
-                id="item-base"
-                inputMode="numeric"
-                value={baseSalary}
-                onChange={(event) => {
-                  setBaseSalary(event.target.value)
-                }}
-              />
+              <Label htmlFor="item-base">Gaji Pokok</Label>
+              <RupiahInput id="item-base" value={baseSalary} onValueChange={setBaseSalary} />
             </div>
             <div className="space-y-1">
-              <Label htmlFor="item-allow">Tunjangan (IDR)</Label>
-              <Input
-                id="item-allow"
-                inputMode="numeric"
-                value={allowances}
-                onChange={(event) => {
-                  setAllowances(event.target.value)
-                }}
-              />
+              <Label htmlFor="item-allow">Tunjangan</Label>
+              <RupiahInput id="item-allow" value={allowances} onValueChange={setAllowances} />
             </div>
             <div className="space-y-1">
-              <Label htmlFor="item-overtime">Lembur (IDR)</Label>
-              <Input
-                id="item-overtime"
-                inputMode="numeric"
-                value={overtimePay}
-                onChange={(event) => {
-                  setOvertimePay(event.target.value)
-                }}
-              />
+              <Label htmlFor="item-overtime">Lembur</Label>
+              <RupiahInput id="item-overtime" value={overtimePay} onValueChange={setOvertimePay} />
             </div>
             <div className="space-y-1">
-              <Label htmlFor="item-deduct">Potongan (IDR)</Label>
-              <Input
-                id="item-deduct"
-                inputMode="numeric"
-                value={deductions}
-                onChange={(event) => {
-                  setDeductions(event.target.value)
-                }}
-              />
+              <Label htmlFor="item-deduct">Potongan</Label>
+              <RupiahInput id="item-deduct" value={deductions} onValueChange={setDeductions} />
             </div>
           </div>
           <div className="space-y-1">

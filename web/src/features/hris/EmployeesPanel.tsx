@@ -14,6 +14,7 @@ import { DataTable, type Column } from '@/components/DataTable'
 import { ErrorNotice, InlineError } from '@/components/ErrorNotice'
 import { PersonCell } from '@/components/PersonCell'
 import { RowActions, type RowAction } from '@/components/RowActions'
+import { RupiahInput } from '@/components/RupiahInput'
 import { EmploymentStatusBadge } from '@/components/StatusBadges'
 import { Button } from '@/components/ui/button'
 import {
@@ -181,12 +182,8 @@ function EditEmployeeDialog({
   const [address, setAddress] = useState(employee.address ?? '')
   const [bankName, setBankName] = useState(employee.bank_name ?? '')
   const [bankAccount, setBankAccount] = useState(employee.bank_account ?? '')
-  const [baseSalary, setBaseSalary] = useState(
-    employee.base_salary !== undefined && employee.base_salary !== null ? String(employee.base_salary) : '',
-  )
-  const [allowances, setAllowances] = useState(
-    employee.allowances !== undefined && employee.allowances !== null ? String(employee.allowances) : '',
-  )
+  const [baseSalary, setBaseSalary] = useState(employee.base_salary ?? null)
+  const [allowances, setAllowances] = useState(employee.allowances ?? null)
   const quota = annualLeaveQuota(employee)
   const [annualLeaveDays, setAnnualLeaveDays] = useState(String(quota ?? ''))
   const [mutationReason, setMutationReason] = useState('')
@@ -209,16 +206,6 @@ function EditEmployeeDialog({
 
   function handleSubmit(event: SubmitEvent) {
     event.preventDefault()
-    const parsedSalary = parseNonNegativeInt(baseSalary)
-    if (baseSalary.trim() !== '' && parsedSalary === null) {
-      setFormError('Gaji pokok harus berupa bilangan bulat non-negatif.')
-      return
-    }
-    const parsedAllowances = parseNonNegativeInt(allowances)
-    if (allowances.trim() !== '' && parsedAllowances === null) {
-      setFormError('Tunjangan harus berupa bilangan bulat non-negatif.')
-      return
-    }
     const parsedQuota = parseNonNegativeInt(annualLeaveDays)
     if (quota !== undefined && (parsedQuota === null || parsedQuota > maxAnnualLeaveDays)) {
       setFormError(`Jatah cuti harus berupa bilangan bulat 0 sampai ${String(maxAnnualLeaveDays)}.`)
@@ -235,8 +222,8 @@ function EditEmployeeDialog({
       address,
       bankName,
       bankAccount,
-      baseSalary: parsedSalary,
-      allowances: parsedAllowances,
+      baseSalary,
+      allowances,
       annualLeaveDays: quota === undefined ? undefined : (parsedQuota ?? undefined),
       mutationReason,
       effectiveDate,
@@ -378,26 +365,12 @@ function EditEmployeeDialog({
               />
             </div>
             <div className="space-y-1">
-              <Label htmlFor="emp-salary">Gaji Pokok (IDR)</Label>
-              <Input
-                id="emp-salary"
-                inputMode="numeric"
-                value={baseSalary}
-                onChange={(event) => {
-                  setBaseSalary(event.target.value)
-                }}
-              />
+              <Label htmlFor="emp-salary">Gaji Pokok</Label>
+              <RupiahInput id="emp-salary" value={baseSalary} onValueChange={setBaseSalary} />
             </div>
             <div className="space-y-1">
-              <Label htmlFor="emp-allowances">Tunjangan Tetap (IDR)</Label>
-              <Input
-                id="emp-allowances"
-                inputMode="numeric"
-                value={allowances}
-                onChange={(event) => {
-                  setAllowances(event.target.value)
-                }}
-              />
+              <Label htmlFor="emp-allowances">Tunjangan Tetap</Label>
+              <RupiahInput id="emp-allowances" value={allowances} onValueChange={setAllowances} />
             </div>
             {quota === undefined ? null : (
               <div className="space-y-1">

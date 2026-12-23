@@ -50,6 +50,11 @@ Nama produk yang dilihat pengguna adalah **PRERP**: di web, judul tab, aplikasi 
 
 - Status selalu ditulis dengan ikon dan teks lewat `StatusBadges`, tidak pernah hanya dengan warna.
 
+## Isian nominal
+
+- Isian uang memakai `RupiahInput`: "Rp" tampil di depan dan titik ribuan muncul saat mengetik. Nilai yang dikirim ke server tetap bilangan bulat.
+- Selain angka diabaikan. Desimal pada teks yang ditempel dibuang, jadi "Rp7.500.000,00" menjadi 7.500.000.
+
 ## Kriteria terima
 
 - UI-01: Komponen hanya memakai token warna.
@@ -63,3 +68,4 @@ Nama produk yang dilihat pengguna adalah **PRERP**: di web, judul tab, aplikasi 
 - UI-09: Di layar sempit, daftar dan detail bergantian dengan tombol kembali.
 - UI-10: Status ditampilkan dengan ikon dan teks.
 - UI-11: Di layar sempit, tabel menjadi kartu dengan label tiap kolom.
+- UI-12: Isian nominal menampilkan "Rp" dan titik ribuan saat mengetik, dan mengirim angka ke server.
