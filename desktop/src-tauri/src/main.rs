@@ -33,7 +33,7 @@ fn main() -> tauri::Result<()> {
             app.add_capability(server_notifications())?;
             let allowed = server.clone();
             WebviewWindowBuilder::new(app, MAIN_WINDOW, WebviewUrl::External(server))
-                .title("Kantor")
+                .title("PRERP")
                 .inner_size(1280.0, 800.0)
                 .min_inner_size(800.0, 560.0)
                 .on_navigation(move |url| same_origin(url, &allowed))

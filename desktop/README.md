@@ -24,8 +24,8 @@ INVENTARIS_SERVER_URL=https://chat.kantor.example npx tauri build
 
 Hasilnya:
 
-- `src-tauri/target/release/bundle/nsis/Kantor_<versi>_x64-setup.exe`
-- `src-tauri/target/release/bundle/msi/Kantor_<versi>_x64_en-US.msi`
+- `src-tauri/target/release/bundle/nsis/PRERP_<versi>_x64-setup.exe`
+- `src-tauri/target/release/bundle/msi/PRERP_<versi>_x64_en-US.msi`
 
 Kalau RAM terbatas, batasi kompilasi paralel dengan `CARGO_BUILD_JOBS=2`.
 
