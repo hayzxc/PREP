@@ -39,6 +39,7 @@
   --color-alert: var(--alert);
   --color-alert-foreground: var(--alert-foreground);
   --color-online: var(--online);
+  --color-art: var(--art);
   --color-bubble-own: var(--bubble-own);
   --color-bubble-other: var(--bubble-other);
   --color-bubble-meta: var(--bubble-meta);
@@ -106,6 +107,7 @@
   --alert: light-dark(#aa0808, #c62626);
   --alert-foreground: light-dark(#ffffff, #ffffff);
   --online: light-dark(#3a8f2f, #7bd14f);
+  --art: light-dark(#046c7a, #0b3d45);
 
   --bubble-own: light-dark(#cdeceb, #0f4a53);
   --bubble-other: light-dark(#edf2f4, #2a333c);

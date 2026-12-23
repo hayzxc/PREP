@@ -118,10 +118,11 @@ export function useTask(taskId: string | null) {
   })
 }
 
-export function useApprovalList(scope: ApprovalScope) {
+export function useApprovalList(scope: ApprovalScope, enabled = true) {
   return useInfiniteQuery<ApprovalPage, Error, InfiniteData<ApprovalPage>, ReturnType<typeof queryKeys.approvalList>, string | null>({
     queryKey: queryKeys.approvalList(scope),
     queryFn: ({ pageParam }) => listApprovals(scope, pageParam),
+    enabled,
     initialPageParam: null,
     getNextPageParam: (lastPage) => lastPage.next_before,
   })

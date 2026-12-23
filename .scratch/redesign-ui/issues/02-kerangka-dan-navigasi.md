@@ -4,11 +4,11 @@
 
 **Blocked by:** 01 (Tema, mode tampilan, dan identitas PRERP)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Menu mengikuti peran, menandai halaman aktif, dan menampilkan jumlah yang menunggu (UI-05).
-- [ ] Bar bawah berisi paling banyak empat menu; sisanya di "Lainnya" (UI-06).
-- [ ] Menu akun berisi Profil, mode tampilan, dan Keluar.
-- [ ] Pencarian menemukan menu, orang, dan channel yang boleh dibuka, lalu membukanya (UI-07).
-- [ ] Halaman login baru tampil baik di laptop dan HP.
-- [ ] Semua peran masih bisa membuka semua halaman yang sebelumnya bisa dibuka.
+- [x] Menu mengikuti peran, menandai halaman aktif, dan menampilkan jumlah yang menunggu (UI-05).
+- [x] Bar bawah berisi paling banyak empat menu; sisanya di "Lainnya" (UI-06).
+- [x] Menu akun berisi Profil, mode tampilan, dan Keluar.
+- [x] Pencarian menemukan menu, orang, dan channel yang boleh dibuka, lalu membukanya (UI-07).
+- [x] Halaman login baru tampil baik di laptop dan HP.
+- [x] Semua peran masih bisa membuka semua halaman yang sebelumnya bisa dibuka.

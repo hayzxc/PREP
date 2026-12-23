@@ -111,6 +111,7 @@ describe('WebSocket dan sesi', () => {
       return Promise.resolve({ status: 200, body: emptyList(req) })
     })
     render(<App client={createAppQueryClient()} />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Menu akun Sari' }))
     await userEvent.click(await screen.findByRole('button', { name: 'Keluar' }))
     expect(await screen.findByRole('button', { name: 'Masuk' })).toBeTruthy()
     await new Promise((resolve) => setTimeout(resolve, 50))

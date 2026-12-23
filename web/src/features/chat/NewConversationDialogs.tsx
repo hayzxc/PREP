@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState, type SubmitEvent } from 'react'
-import { createChannel, createDirectMessage, type CreateChannelInput } from '@/api/endpoints'
+import { createChannel, type CreateChannelInput } from '@/api/endpoints'
 import { queryKeys, useDivisions } from '@/api/queries'
 import type { Conversation, Profile, User } from '@/api/schemas'
 import { InlineError } from '@/components/ErrorNotice'
@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { roleLabels } from '@/lib/format'
+import { upsertConversation, useOpenDirectMessage } from './directMessage'
 import { buildChannelInput, channelDivisionFor, channelTypesFor, eligibleMembers, type ChannelType } from './permissions'
 
 interface DialogProps {
@@ -20,26 +21,15 @@ interface DialogProps {
   onCreated: (conversation: Conversation) => void
 }
 
-function upsertConversation(list: Conversation[] | undefined, conversation: Conversation): Conversation[] {
-  return [conversation, ...(list ?? []).filter((item) => item.id !== conversation.id)]
-}
-
 export function NewDirectMessageDialog({ me, users, onClose, onCreated }: DialogProps) {
-  const client = useQueryClient()
   const [userId, setUserId] = useState('')
   const options = users.filter((user) => user.is_active && user.id !== me.id)
-  const mutation = useMutation({
-    mutationFn: () => createDirectMessage(userId),
-    onSuccess: (conversation) => {
-      client.setQueryData<Conversation[]>(queryKeys.conversations, (list) => upsertConversation(list, conversation))
-      onCreated(conversation)
-    },
-  })
+  const mutation = useOpenDirectMessage(onCreated)
 
   function submit(event: SubmitEvent) {
     event.preventDefault()
     if (userId !== '') {
-      mutation.mutate()
+      mutation.mutate(userId)
     }
   }
 

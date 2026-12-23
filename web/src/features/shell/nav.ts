@@ -1,3 +1,14 @@
+import {
+  CalendarDaysIcon,
+  HouseIcon,
+  ListChecksIcon,
+  MessageCircleIcon,
+  ShieldCheckIcon,
+  StampIcon,
+  UserRoundIcon,
+  UsersRoundIcon,
+  type LucideIcon,
+} from 'lucide-react'
 import type { Role } from '@/api/schemas'
 
 export type View = 'home' | 'chat' | 'leave' | 'tasks' | 'approvals' | 'hris' | 'profile' | 'admin'
@@ -5,32 +16,34 @@ export type View = 'home' | 'chat' | 'leave' | 'tasks' | 'approvals' | 'hris' | 
 export interface NavItem {
   view: View
   label: string
+  icon: LucideIcon
 }
 
-const home: NavItem = { view: 'home', label: 'Beranda' }
-const chat: NavItem = { view: 'chat', label: 'Chat' }
-const leave: NavItem = { view: 'leave', label: 'Cuti & Izin' }
-const tasks: NavItem = { view: 'tasks', label: 'Tugas' }
-const approvals: NavItem = { view: 'approvals', label: 'Persetujuan' }
-const hris: NavItem = { view: 'hris', label: 'HRIS' }
-const profile: NavItem = { view: 'profile', label: 'Profil' }
-const admin: NavItem = { view: 'admin', label: 'Admin' }
+const chat: NavItem = { view: 'chat', label: 'Chat', icon: MessageCircleIcon }
+const home: NavItem = { view: 'home', label: 'Beranda', icon: HouseIcon }
+const leave: NavItem = { view: 'leave', label: 'Cuti & Izin', icon: CalendarDaysIcon }
+const tasks: NavItem = { view: 'tasks', label: 'Tugas', icon: ListChecksIcon }
+const approvals: NavItem = { view: 'approvals', label: 'Persetujuan', icon: StampIcon }
+const hris: NavItem = { view: 'hris', label: 'HRIS', icon: UsersRoundIcon }
+const admin: NavItem = { view: 'admin', label: 'Admin', icon: ShieldCheckIcon }
+
+export const profileItem: NavItem = { view: 'profile', label: 'Profil', icon: UserRoundIcon }
 
 export function navItemsFor(role: Role): NavItem[] {
   switch (role) {
     case 'admin':
-      return [home, chat, tasks, approvals, hris, admin, profile]
+      return [chat, home, tasks, approvals, hris, admin]
     case 'hr':
-      return [home, chat, leave, hris, profile]
+      return [chat, home, leave, hris]
     case 'head':
-      return [home, chat, leave, tasks, approvals, hris, profile]
+      return [chat, home, leave, tasks, approvals, hris]
     case 'staff':
-      return [home, chat, leave, tasks, profile]
+      return [chat, home, leave, tasks]
   }
 }
 
 export function canOpen(role: Role, view: View): boolean {
-  return navItemsFor(role).some((item) => item.view === view)
+  return view === 'profile' || navItemsFor(role).some((item) => item.view === view)
 }
 
 export function resolveView(role: Role, view: View): View {

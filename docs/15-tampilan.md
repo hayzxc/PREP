@@ -27,9 +27,20 @@ Nama produk yang dilihat pengguna adalah **PRERP**: di web, judul tab, aplikasi 
 - `web/public/theme.js` menerapkan pilihan itu sebelum halaman digambar, supaya tidak berkedip. Skripnya berupa file karena CSP produksi (`script-src 'self'`) menolak skrip inline.
 - Halaman yang dicetak selalu memakai mode terang.
 
+## Navigasi
+
+- Urutan menu ada di `web/src/features/shell/nav.ts`: Chat, Beranda, lalu menu lain sesuai peran (lihat [05-hak-akses.md](05-hak-akses.md)).
+- Di layar lebar, menu ada di samping dan bisa diciutkan menjadi ikon. Di bawah 768px, empat menu pertama tampil di bar bawah dan sisanya di "Lainnya".
+- Profil, mode tampilan, dan Keluar ada di menu akun (foto di kanan atas).
+- Angka di menu Chat adalah jumlah pesan belum dibaca. Angka di Persetujuan adalah pengajuan yang menunggu keputusan pengguna; hanya diminta untuk kepala divisi dan admin.
+- Pencarian di atas halaman mencari menu, orang, dan channel dari data yang sudah dikirim server untuk pengguna itu. Isi pesan tidak dicari. Memilih orang membuka percakapan langsung.
+
 ## Kriteria terima
 
 - UI-01: Komponen hanya memakai token warna.
 - UI-02: Kontras teks minimal 4,5:1 dan batas isian minimal 3:1, di mode terang dan gelap.
 - UI-03: Mode Sistem, Terang, dan Gelap bisa dipilih dan diingat di perangkat.
 - UI-04: Nama dan logo PRERP tampil di login, aplikasi, dan judul tab.
+- UI-05: Menu mengikuti peran, menandai halaman aktif, dan menampilkan jumlah yang menunggu.
+- UI-06: Di layar sempit, paling banyak empat menu tampil di bawah; sisanya di "Lainnya".
+- UI-07: Pencarian hanya menampilkan menu yang boleh dibuka, orang aktif, dan channel yang diikuti.

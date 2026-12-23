@@ -33,6 +33,7 @@ const textPairs: [string, string][] = [
   ]),
   ['primary-foreground', 'primary'],
   ['primary-foreground', 'primary-hover'],
+  ['primary-foreground', 'art'],
   ['alert-foreground', 'alert'],
   ['accent-foreground', 'accent'],
   ['foreground', 'accent'],

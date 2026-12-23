@@ -105,7 +105,8 @@ export function NotificationBell() {
     <>
       <Button
         variant="ghost"
-        size="sm"
+        size="icon"
+        className="relative"
         aria-label={`Notifikasi, ${String(unread.length)} belum dibaca`}
         onClick={() => {
           setOpen(true)
@@ -113,7 +114,9 @@ export function NotificationBell() {
       >
         <BellIcon />
         {unread.length > 0 ? (
-          <span className="rounded-full bg-alert px-1.5 text-xs text-alert-foreground">{unread.length > 9 ? '9+' : unread.length}</span>
+          <span className="absolute top-0.5 right-0 min-w-4 rounded-full bg-alert px-1 text-[0.6875rem] leading-4 font-semibold text-alert-foreground">
+            {unread.length > 9 ? '9+' : unread.length}
+          </span>
         ) : null}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>

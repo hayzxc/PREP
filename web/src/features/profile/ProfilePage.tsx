@@ -1,6 +1,4 @@
 import type { Profile } from '@/api/schemas'
-import { ThemeSwitch } from '@/components/ThemeSwitch'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { MyPayslipsPanel } from '@/features/hris/MyPayslipsPanel'
 import { MyProfilePanel } from '@/features/hris/MyProfilePanel'
@@ -19,14 +17,6 @@ export function ProfilePage({ me }: { me: Profile }) {
         <TabsContent value="profile" className="space-y-6 pt-4">
           <PhotoCard me={me} />
           <PasswordCard me={me} />
-          <Card>
-            <CardHeader>
-              <CardTitle>Mode tampilan</CardTitle>
-            </CardHeader>
-            <CardContent className="max-w-sm">
-              <ThemeSwitch />
-            </CardContent>
-          </Card>
           <MyProfilePanel me={me} />
         </TabsContent>
         <TabsContent value="payslips" className="pt-4">
