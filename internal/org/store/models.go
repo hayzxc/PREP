@@ -103,6 +103,7 @@ type EmployeeProfile struct {
 	BaseSalary       int64
 	Allowances       int64
 	UpdatedAt        time.Time
+	AnnualLeaveDays  int32
 }
 
 type File struct {

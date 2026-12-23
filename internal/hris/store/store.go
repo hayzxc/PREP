@@ -45,6 +45,7 @@ type EmployeeRow struct {
 	BankAccount      *string
 	BaseSalary       int64
 	Allowances       int64
+	AnnualLeaveDays  int
 	UpdatedAt        time.Time
 }
 
@@ -66,6 +67,7 @@ select
 	ep.bank_account,
 	coalesce(ep.base_salary, 0) as base_salary,
 	coalesce(ep.allowances, 0) as allowances,
+	coalesce(ep.annual_leave_days, 12) as annual_leave_days,
 	coalesce(ep.updated_at, u.created_at) as updated_at
 from users u
 left join divisions d on d.id = u.division_id
@@ -91,6 +93,7 @@ func scanEmployee(row pgx.Row) (EmployeeRow, error) {
 		&e.BankAccount,
 		&e.BaseSalary,
 		&e.Allowances,
+		&e.AnnualLeaveDays,
 		&e.UpdatedAt,
 	)
 	return e, err

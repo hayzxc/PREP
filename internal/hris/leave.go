@@ -28,7 +28,6 @@ const (
 
 	maxReasonLength = 2000
 	maxLeaveDays    = 365
-	annualLeaveDays = 12
 )
 
 var leaveTitles = map[string]string{
@@ -224,14 +223,19 @@ func checkAnnualQuota(ctx context.Context, q *store.Store, leave store.LeaveRequ
 	if leave.LeaveType != LeaveAnnual {
 		return nil
 	}
+	employee, err := q.GetEmployee(ctx, leave.UserID)
+	if err != nil {
+		return fmt.Errorf("read annual leave quota: %w", err)
+	}
+	quota := employee.AnnualLeaveDays
 	for year := leave.StartDate.Year(); year <= leave.EndDate.Year(); year++ {
 		used, err := q.CountAnnualLeaveDays(ctx, leave.UserID, year)
 		if err != nil {
 			return err
 		}
 		requested := daysInYear(leave.StartDate, leave.EndDate, year)
-		if used+requested > annualLeaveDays {
-			return platform.Validation(fmt.Sprintf("Jatah cuti %d tidak cukup: diajukan %d hari, sisa %d hari.", year, requested, remainingAnnualDays(used)))
+		if used+requested > quota {
+			return platform.Validation(fmt.Sprintf("Jatah cuti %d tidak cukup: diajukan %d hari, sisa %d hari.", year, requested, remainingAnnualDays(quota, used)))
 		}
 	}
 	return nil
@@ -253,8 +257,8 @@ func inclusiveDays(start, end time.Time) int {
 	return int(end.Sub(start)/(24*time.Hour)) + 1
 }
 
-func remainingAnnualDays(used int) int {
-	return max(annualLeaveDays-used, 0)
+func remainingAnnualDays(quota, used int) int {
+	return max(quota-used, 0)
 }
 
 type LeaveBalance struct {
@@ -268,12 +272,16 @@ func (s *Service) GetLeaveBalance(ctx context.Context, actor contract.Actor) (Le
 	if actor.Role == contract.RoleAdmin {
 		return LeaveBalance{}, platform.ErrForbidden
 	}
+	employee, err := s.q.GetEmployee(ctx, actor.ID)
+	if err != nil {
+		return LeaveBalance{}, fmt.Errorf("leave balance: %w", err)
+	}
 	year := s.today().Year()
 	used, err := s.q.CountAnnualLeaveDays(ctx, actor.ID, year)
 	if err != nil {
 		return LeaveBalance{}, fmt.Errorf("leave balance: %w", err)
 	}
-	return LeaveBalance{Year: year, TotalDays: annualLeaveDays, UsedDays: used, RemainingDays: remainingAnnualDays(used)}, nil
+	return LeaveBalance{Year: year, TotalDays: employee.AnnualLeaveDays, UsedDays: used, RemainingDays: remainingAnnualDays(employee.AnnualLeaveDays, used)}, nil
 }
 
 func (s *Service) closeLeave(ctx context.Context, tx pgx.Tx, result contract.ApprovalResult) error {
