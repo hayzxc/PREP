@@ -37,7 +37,7 @@ export function MyPayslipsPanel() {
               <button
                 type="button"
                 className={`flex w-full items-center justify-between px-3 py-2.5 text-left text-sm ${
-                  effectiveId === slip.id ? 'bg-muted font-medium' : 'hover:bg-muted/50'
+                  effectiveId === slip.id ? 'bg-muted font-medium' : 'hover:bg-muted'
                 }`}
                 onClick={() => {
                   setSelectedId(slip.id)
@@ -135,7 +135,7 @@ export function MyPayslipsPanel() {
               </div>
 
               {activeSlip.note ? (
-                <div className="rounded-md bg-muted/50 p-3 text-xs text-muted-foreground">
+                <div className="rounded-md bg-muted p-3 text-xs text-muted-foreground">
                   <span className="font-medium text-foreground">Catatan: </span>
                   {activeSlip.note}
                 </div>

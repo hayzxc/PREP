@@ -19,8 +19,8 @@ export function MessageBody({ body, nameOf, selfId }: MessageBodyProps) {
             data-mention={segment.userId}
             className={
               segment.userId === selfId
-                ? 'rounded bg-amber-100 px-0.5 font-medium text-amber-900'
-                : 'rounded bg-sky-50 px-0.5 font-medium text-sky-800'
+                ? 'rounded-sm bg-warning-soft px-0.5 font-semibold text-warning'
+                : 'font-semibold text-brand'
             }
           >
             @{nameOf(segment.userId)}

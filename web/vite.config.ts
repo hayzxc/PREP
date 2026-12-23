@@ -26,5 +26,6 @@ export default defineConfig({
     pool: 'vmThreads',
     include: ['src/**/*.test.{ts,tsx}'],
     setupFiles: ['./src/test/setup.ts'],
+    css: { include: [/src\/index\.css/] },
   },
 })

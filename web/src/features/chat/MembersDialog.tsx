@@ -71,7 +71,7 @@ export function MembersDialog({ conversation, me, byId, onClose }: MembersDialog
             return (
               <li key={id} className="flex items-center gap-2 px-3 py-2 text-sm">
                 <span
-                  className={`size-2 rounded-full ${presence[id] === true ? 'bg-emerald-500' : 'bg-muted-foreground/30'}`}
+                  className={`size-2 rounded-full ${presence[id] === true ? 'bg-online' : 'bg-muted-foreground/60'}`}
                   aria-label={presence[id] === true ? 'Online' : 'Offline'}
                 />
                 <span className="flex-1">

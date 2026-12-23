@@ -70,7 +70,7 @@ export function MessageItem({ message, continued, replied, selfId, avatarId, nam
             }
           >
             {message.reply_to !== null ? (
-              <div className="my-1 rounded-md border-l-4 border-sky-500 bg-foreground/5 px-2 py-1 text-xs text-foreground/70">
+              <div className="my-1 rounded-md border-l-4 border-brand bg-card/60 px-2 py-1 text-xs">
                 {replied ? (
                   <>
                     <span className="font-medium">{nameOf(replied.sender_id)}</span>: {messagePreview(replied, nameOf)}
@@ -89,7 +89,7 @@ export function MessageItem({ message, continued, replied, selfId, avatarId, nam
               </div>
             ) : null}
             {Array.from({ length: revokedFileCount(message) }, (_, index) => (
-              <p key={index} className="text-sm text-foreground/65 italic">
+              <p key={index} className="text-sm text-bubble-meta italic">
                 {REVOKED_FILE_TEXT}
               </p>
             ))}
@@ -162,7 +162,7 @@ export function PendingItem({ pending, selfId, nameOf, onRetry, onDiscard }: Pen
         sender="Anda"
         showSender={false}
         footer={pending.status === 'sending' ? 'Mengirim...' : 'Gagal terkirim'}
-        className={pending.status === 'sending' ? 'opacity-70' : 'ring-1 ring-destructive/50'}
+        className={pending.status === 'sending' ? 'opacity-70' : 'ring-1 ring-destructive'}
       >
         <MessageBody body={pending.body} nameOf={nameOf} selfId={selfId} />
         {pending.status === 'failed' ? (

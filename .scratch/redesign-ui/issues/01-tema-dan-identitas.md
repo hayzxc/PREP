@@ -4,11 +4,12 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done, kecuali pemeriksaan desktop
 
-- [ ] Semua warna berasal dari token; tidak ada warna palet langsung di komponen (UI-01).
-- [ ] Kontras token lolos di kedua mode (UI-02).
-- [ ] Mode tampilan bisa dipilih, diingat di perangkat, dan tidak berkedip saat halaman dibuka (UI-03).
-- [ ] Nama PRERP, logo, dan ikon tab tampil di web; nama aplikasi desktop dan ikonnya ikut berubah (UI-04).
-- [ ] Slip gaji tetap tercetak terang di mode gelap.
-- [ ] Dokumen tampilan dibuat dan didaftarkan.
+- [x] Semua warna berasal dari token; tidak ada warna palet langsung di komponen (UI-01).
+- [x] Kontras token lolos di kedua mode (UI-02).
+- [x] Mode tampilan bisa dipilih, diingat di perangkat, dan tidak berkedip saat halaman dibuka (UI-03).
+- [x] Nama PRERP, logo, dan ikon tab tampil di web (UI-04).
+- [ ] Nama aplikasi desktop dan ikonnya ikut berubah. Sudah diubah, tapi belum dikompilasi: Visual C++ Build Tools dan Windows SDK tidak ada di mesin ini (`rc.exe` tidak ditemukan).
+- [x] Slip gaji tetap tercetak terang di mode gelap.
+- [x] Dokumen tampilan dibuat dan didaftarkan.

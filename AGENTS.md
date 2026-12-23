@@ -23,6 +23,7 @@ Baca file ini, lalu hanya dokumen yang relevan dengan tugasmu.
 | Pembagian sub-agent | [docs/12-orkestrasi.md](docs/12-orkestrasi.md) |
 | Persetujuan | [docs/13-persetujuan.md](docs/13-persetujuan.md) |
 | HRIS, cuti, dan profil | [docs/14-hris.md](docs/14-hris.md) |
+| Tampilan, warna, dan navigasi | [docs/15-tampilan.md](docs/15-tampilan.md) |
 
 ## Perintah
 

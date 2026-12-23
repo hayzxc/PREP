@@ -3,128 +3,176 @@
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/geist";
 
-@custom-variant dark (&:is(.dark *));
-
 @theme inline {
-    --font-heading: var(--font-sans);
-    --font-sans: 'Geist Variable', sans-serif;
-    --color-sidebar-ring: var(--sidebar-ring);
-    --color-sidebar-border: var(--sidebar-border);
-    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-    --color-sidebar-accent: var(--sidebar-accent);
-    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-    --color-sidebar-primary: var(--sidebar-primary);
-    --color-sidebar-foreground: var(--sidebar-foreground);
-    --color-sidebar: var(--sidebar);
-    --color-chart-5: var(--chart-5);
-    --color-chart-4: var(--chart-4);
-    --color-chart-3: var(--chart-3);
-    --color-chart-2: var(--chart-2);
-    --color-chart-1: var(--chart-1);
-    --color-ring: var(--ring);
-    --color-input: var(--input);
-    --color-border: var(--border);
-    --color-destructive: var(--destructive);
-    --color-accent-foreground: var(--accent-foreground);
-    --color-accent: var(--accent);
-    --color-muted-foreground: var(--muted-foreground);
-    --color-muted: var(--muted);
-    --color-secondary-foreground: var(--secondary-foreground);
-    --color-secondary: var(--secondary);
-    --color-primary-foreground: var(--primary-foreground);
-    --color-primary: var(--primary);
-    --color-popover-foreground: var(--popover-foreground);
-    --color-popover: var(--popover);
-    --color-card-foreground: var(--card-foreground);
-    --color-card: var(--card);
-    --color-foreground: var(--foreground);
-    --color-background: var(--background);
-    --radius-sm: calc(var(--radius) * 0.6);
-    --radius-md: calc(var(--radius) * 0.8);
-    --radius-lg: var(--radius);
-    --radius-xl: calc(var(--radius) * 1.4);
-    --radius-2xl: calc(var(--radius) * 1.8);
-    --radius-3xl: calc(var(--radius) * 2.2);
-    --radius-4xl: calc(var(--radius) * 2.6);
+  --font-sans: "Geist Variable", sans-serif;
+  --font-heading: var(--font-sans);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-brand: var(--brand);
+  --color-border: var(--border);
+  --color-control: var(--control);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-overlay: var(--overlay);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-destructive: var(--destructive);
+  --color-destructive-soft: var(--destructive-soft);
+  --color-alert: var(--alert);
+  --color-alert-foreground: var(--alert-foreground);
+  --color-online: var(--online);
+  --color-bubble-own: var(--bubble-own);
+  --color-bubble-other: var(--bubble-other);
+  --color-bubble-meta: var(--bubble-meta);
+  --color-identity-1: var(--identity-1);
+  --color-identity-1-foreground: var(--identity-1-foreground);
+  --color-identity-2: var(--identity-2);
+  --color-identity-2-foreground: var(--identity-2-foreground);
+  --color-identity-3: var(--identity-3);
+  --color-identity-3-foreground: var(--identity-3-foreground);
+  --color-identity-4: var(--identity-4);
+  --color-identity-4-foreground: var(--identity-4-foreground);
+  --color-identity-5: var(--identity-5);
+  --color-identity-5-foreground: var(--identity-5-foreground);
+  --color-identity-6: var(--identity-6);
+  --color-identity-6-foreground: var(--identity-6-foreground);
+  --color-identity-7: var(--identity-7);
+  --color-identity-7-foreground: var(--identity-7-foreground);
+  --color-identity-8: var(--identity-8);
+  --color-identity-8-foreground: var(--identity-8-foreground);
+
+  --radius-sm: 0.25rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.75rem;
+  --radius-2xl: 1rem;
+
+  --shadow-card: 0 0 2px var(--shadow-near), 0 2px 6px var(--shadow-far);
+  --shadow-float: 0 2px 4px var(--shadow-near), 0 12px 32px var(--shadow-near);
 }
 
 :root {
-    --background: oklch(1 0 0);
-    --foreground: oklch(0.145 0 0);
-    --card: oklch(1 0 0);
-    --card-foreground: oklch(0.145 0 0);
-    --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.145 0 0);
-    --primary: oklch(0.205 0 0);
-    --primary-foreground: oklch(0.985 0 0);
-    --secondary: oklch(0.97 0 0);
-    --secondary-foreground: oklch(0.205 0 0);
-    --muted: oklch(0.97 0 0);
-    --muted-foreground: oklch(0.556 0 0);
-    --accent: oklch(0.97 0 0);
-    --accent-foreground: oklch(0.205 0 0);
-    --destructive: oklch(0.577 0.245 27.325);
-    --border: oklch(0.922 0 0);
-    --input: oklch(0.922 0 0);
-    --ring: oklch(0.708 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --radius: 0.625rem;
-    --sidebar: oklch(0.985 0 0);
-    --sidebar-foreground: oklch(0.145 0 0);
-    --sidebar-primary: oklch(0.205 0 0);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.97 0 0);
-    --sidebar-accent-foreground: oklch(0.205 0 0);
-    --sidebar-border: oklch(0.922 0 0);
-    --sidebar-ring: oklch(0.708 0 0);
+  color-scheme: light dark;
+
+  --background: light-dark(#f1f5f6, #12171c);
+  --foreground: light-dark(#131e29, #f5f6f7);
+  --card: light-dark(#ffffff, #1d232a);
+  --popover: light-dark(#ffffff, #222a32);
+  --muted: light-dark(#f3f7f8, #242c34);
+  --muted-foreground: light-dark(#4f6276, #a3b3c3);
+  --secondary: light-dark(#e6eef0, #2a333c);
+  --accent: light-dark(#d8f1f0, #0d3b42);
+  --accent-foreground: light-dark(#04606c, #5fd6d0);
+
+  --primary: light-dark(#046c7a, #057787);
+  --primary-hover: light-dark(#035762, #046c7a);
+  --primary-foreground: light-dark(#ffffff, #ffffff);
+  --brand: light-dark(#04606c, #5fd6d0);
+
+  --border: light-dark(#dde4e8, #323c46);
+  --control: light-dark(#b4c3cb, #465563);
+  --input: light-dark(#73879b, #7d8ea0);
+  --ring: light-dark(#04606c, #5fd6d0);
+  --overlay: light-dark(rgb(19 30 41 / 0.35), rgb(0 0 0 / 0.55));
+  --shadow-near: light-dark(rgb(34 53 72 / 0.18), rgb(0 0 0 / 0.5));
+  --shadow-far: light-dark(rgb(34 53 72 / 0.08), rgb(0 0 0 / 0.3));
+
+  --success: light-dark(#256f3a, #a5dd7c);
+  --success-soft: light-dark(#e6f5dc, #1b3d22);
+  --warning: light-dark(#8a4100, #ffd879);
+  --warning-soft: light-dark(#fff1cc, #473000);
+  --info: light-dark(#0a4a9c, #a9d4ff);
+  --info-soft: light-dark(#dfeeff, #17365f);
+  --destructive: light-dark(#aa0808, #ff9c9c);
+  --destructive-soft: light-dark(#ffe4e1, #541717);
+  --alert: light-dark(#aa0808, #c62626);
+  --alert-foreground: light-dark(#ffffff, #ffffff);
+  --online: light-dark(#3a8f2f, #7bd14f);
+
+  --bubble-own: light-dark(#cdeceb, #0f4a53);
+  --bubble-other: light-dark(#edf2f4, #2a333c);
+  --bubble-meta: light-dark(#4b5d70, #b9c7d3);
+
+  --identity-1: light-dark(#d5f3ee, #0b4450);
+  --identity-1-foreground: light-dark(#04505b, #9fe9dc);
+  --identity-2: light-dark(#d9edff, #12386b);
+  --identity-2-foreground: light-dark(#0a4a9c, #b3dcff);
+  --identity-3: light-dark(#ffdfec, #5c0b39);
+  --identity-3-foreground: light-dark(#93064f, #ffc4dd);
+  --identity-4: light-dark(#e6ddff, #35217d);
+  --identity-4-foreground: light-dark(#4a24b8, #d6c7ff);
+  --identity-5: light-dark(#ffefc2, #553000);
+  --identity-5-foreground: light-dark(#7a4100, #ffdf8f);
+  --identity-6: light-dark(#e2f3cf, #1d4425);
+  --identity-6-foreground: light-dark(#245c2b, #c3ec9a);
+  --identity-7: light-dark(#e0e7ec, #34424f);
+  --identity-7-foreground: light-dark(#3c5064, #d3dde6);
+  --identity-8: light-dark(#ffe0dc, #5e1512);
+  --identity-8-foreground: light-dark(#8f1310, #ffc6bf);
 }
 
-.dark {
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.922 0 0);
-    --primary-foreground: oklch(0.205 0 0);
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
-    --destructive: oklch(0.704 0.191 22.216);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.556 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --sidebar: oklch(0.205 0 0);
-    --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: oklch(0.488 0.243 264.376);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.269 0 0);
-    --sidebar-accent-foreground: oklch(0.985 0 0);
-    --sidebar-border: oklch(1 0 0 / 10%);
-    --sidebar-ring: oklch(0.556 0 0);
+/* The switch only changes <meta name="color-scheme">; a color-scheme declared in CSS would otherwise win over it. */
+:root:has(> head > meta[name="color-scheme"][content="dark"]) {
+  color-scheme: dark;
+}
+:root:has(> head > meta[name="color-scheme"][content="light"]) {
+  color-scheme: light;
+}
+
+/* The build rewrites light-dark() into variables set next to color-scheme, so this must win by specificity, not !important. */
+@media print {
+  :root:root:root:root {
+    color-scheme: light;
+  }
 }
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
-    }
-  body {
-    @apply bg-background text-foreground;
-    }
+    @apply border-border;
+    scrollbar-width: thin;
+    scrollbar-color: var(--input) transparent;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
   html {
     @apply font-sans;
+    accent-color: var(--primary);
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  @media print {
+    body {
+      background: none;
     }
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
 }

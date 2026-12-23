@@ -21,7 +21,7 @@ function Tile({ label, value, hint, view }: TileProps) {
   return (
     <button
       type="button"
-      className="flex flex-col rounded-xl bg-card p-4 text-left ring-1 ring-foreground/10 hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring"
+      className="flex flex-col rounded-xl bg-card p-4 text-left shadow-card hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
       onClick={() => {
         setView(view)
       }}
@@ -120,7 +120,7 @@ function InboxCard() {
             <li key={approval.id}>
               <button
                 type="button"
-                className="w-full rounded-md px-2 py-2 text-left hover:bg-muted/50"
+                className="w-full rounded-md px-2 py-2 text-left hover:bg-muted"
                 onClick={() => {
                   openApproval(approval.id)
                 }}

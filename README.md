@@ -1,4 +1,4 @@
-# CLERP
+# PRERP
 
 > [!WARNING]
 > **Proyek ini masih dalam pengerjaan (WIP).** Fitur, API, dan skema database masih bisa berubah. Belum siap dipakai di produksi.

@@ -207,7 +207,7 @@ export function TaskDetail({ taskId, me, nameOf }: TaskDetailProps) {
         <ul className="mb-3 space-y-2">
           {detail.comments.length === 0 ? <li className="text-sm text-muted-foreground">Belum ada komentar.</li> : null}
           {detail.comments.map((item) => (
-            <li key={item.id} className="rounded-lg bg-muted/40 px-3 py-2 text-sm">
+            <li key={item.id} className="rounded-lg bg-muted px-3 py-2 text-sm">
               <div className="flex items-baseline gap-2">
                 <span className="font-medium">{item.user_name ?? nameOf(item.user_id)}</span>
                 <span className="text-xs text-muted-foreground">{formatDateTime(item.created_at)}</span>

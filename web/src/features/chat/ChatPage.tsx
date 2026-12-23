@@ -61,7 +61,7 @@ export function ChatPage({ me }: { me: Profile }) {
       <li key={conversation.id}>
         <button
           type="button"
-          className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm ${selected ? 'bg-muted font-medium' : 'hover:bg-muted/60'}`}
+          className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm ${selected ? 'bg-accent font-medium text-accent-foreground' : 'hover:bg-secondary'}`}
           onClick={() => {
             setActive(conversation.id)
           }}
@@ -75,7 +75,7 @@ export function ChatPage({ me }: { me: Profile }) {
                 className="size-7 text-[0.625rem]"
               />
               <span
-                className={`absolute right-0 bottom-0 size-2 rounded-full ring-2 ring-background ${presence[partner] === true ? 'bg-emerald-500' : 'bg-muted-foreground/60'}`}
+                className={`absolute right-0 bottom-0 size-2 rounded-full ring-2 ring-card ${presence[partner] === true ? 'bg-online' : 'bg-muted-foreground/60'}`}
                 role="img"
                 aria-label={presence[partner] === true ? 'Online' : 'Offline'}
               />
@@ -96,7 +96,7 @@ export function ChatPage({ me }: { me: Profile }) {
 
   return (
     <div className="flex h-full min-h-0">
-      <aside className="flex w-72 shrink-0 flex-col border-r bg-muted/20">
+      <aside className="flex w-72 shrink-0 flex-col border-r bg-card">
         <div className="flex items-center gap-1 border-b p-2">
           <Button
             size="sm"

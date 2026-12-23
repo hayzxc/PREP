@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { avatarUrl } from '@/api/endpoints'
+import { identityClass } from '@/lib/identity'
 import { cn } from '@/lib/utils'
 
 interface UserAvatarProps {
@@ -25,7 +26,7 @@ export function UserAvatar({ userId, name, avatarId, className }: UserAvatarProp
       <img
         src={avatarUrl(userId, avatarId)}
         alt=""
-        className={cn('size-8 shrink-0 rounded-full bg-muted object-cover', className)}
+        className={cn('size-9 shrink-0 rounded-full bg-muted object-cover', className)}
         onError={() => {
           setBrokenId(avatarId)
         }}
@@ -36,7 +37,8 @@ export function UserAvatar({ userId, name, avatarId, className }: UserAvatarProp
     <span
       aria-hidden
       className={cn(
-        'flex size-8 shrink-0 items-center justify-center rounded-full bg-sky-100 text-xs font-semibold text-sky-900',
+        'flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold',
+        identityClass(userId),
         className,
       )}
     >

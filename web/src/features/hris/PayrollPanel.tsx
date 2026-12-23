@@ -87,7 +87,7 @@ export function PayrollPanel() {
                 <button
                   type="button"
                   className={`flex w-full items-center justify-between px-3 py-2.5 text-left text-sm ${
-                    effectiveId === period.id ? 'bg-muted font-medium' : 'hover:bg-muted/50'
+                    effectiveId === period.id ? 'bg-muted font-medium' : 'hover:bg-muted'
                   }`}
                   onClick={() => {
                     setSelectedId(period.id)

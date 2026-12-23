@@ -1,0 +1,35 @@
+# Tampilan
+
+Terkait: [02-arsitektur.md](02-arsitektur.md), [05-hak-akses.md](05-hak-akses.md)
+
+Nama produk yang dilihat pengguna adalah **PRERP**: di web, judul tab, aplikasi desktop, dan installer. Nama repo, database, folder server, identifier aplikasi desktop, dan environment variable tetap `inventaris-kantor` atau `INVENTARIS_*`.
+
+## Warna
+
+- Semua warna adalah token di `web/src/index.css`. Tiap token punya nilai terang dan gelap lewat `light-dark()`. Untuk mengganti warna merek, ubah `--primary`, `--primary-hover`, `--brand`, `--accent`, `--accent-foreground`, dan `--ring`.
+- Komponen tidak memakai warna palet Tailwind (`bg-red-500`), nilai hex, atau varian `dark:`.
+
+| Token | Dipakai untuk |
+| --- | --- |
+| `primary` | Latar tombol utama. Selalu berpasangan dengan `primary-foreground` |
+| `brand` | Teks dan ikon berwarna merek |
+| `accent` | Latar pilihan yang aktif |
+| `border` | Garis hiasan antar bagian |
+| `control`, `input` | Batas tombol dan isian |
+| `success`, `warning`, `info`, `destructive` | Teks status. Latarnya memakai akhiran `-soft` |
+| `alert` | Angka pemberitahuan |
+| `bubble-own`, `bubble-other` | Gelembung pesan |
+| `identity-1` sampai `identity-8` | Warna orang dan channel, ditentukan dari ID supaya sama di semua perangkat |
+
+## Mode tampilan
+
+- Pilihannya Sistem (bawaan), Terang, dan Gelap. Disimpan di `localStorage` perangkat, bukan di akun.
+- `web/public/theme.js` menerapkan pilihan itu sebelum halaman digambar, supaya tidak berkedip. Skripnya berupa file karena CSP produksi (`script-src 'self'`) menolak skrip inline.
+- Halaman yang dicetak selalu memakai mode terang.
+
+## Kriteria terima
+
+- UI-01: Komponen hanya memakai token warna.
+- UI-02: Kontras teks minimal 4,5:1 dan batas isian minimal 3:1, di mode terang dan gelap.
+- UI-03: Mode Sistem, Terang, dan Gelap bisa dipilih dan diingat di perangkat.
+- UI-04: Nama dan logo PRERP tampil di login, aplikasi, dan judul tab.

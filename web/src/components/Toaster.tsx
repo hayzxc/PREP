@@ -12,8 +12,8 @@ export function Toaster() {
           role={toast.tone === 'error' ? 'alert' : 'status'}
           className={
             toast.tone === 'error'
-              ? 'pointer-events-auto flex items-start gap-2 rounded-lg border border-destructive/30 bg-background p-3 text-sm text-destructive shadow-md'
-              : 'pointer-events-auto flex items-start gap-2 rounded-lg border bg-background p-3 text-sm shadow-md'
+              ? 'pointer-events-auto flex items-start gap-2 rounded-xl border border-destructive bg-popover p-3 text-sm text-destructive shadow-float'
+              : 'pointer-events-auto flex items-start gap-2 rounded-xl border bg-popover p-3 text-sm shadow-float'
           }
         >
           <span className="flex-1">{toast.text}</span>

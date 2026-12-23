@@ -113,7 +113,7 @@ export function NotificationBell() {
       >
         <BellIcon />
         {unread.length > 0 ? (
-          <span className="rounded-full bg-destructive px-1.5 text-xs text-white">{unread.length > 9 ? '9+' : unread.length}</span>
+          <span className="rounded-full bg-alert px-1.5 text-xs text-alert-foreground">{unread.length > 9 ? '9+' : unread.length}</span>
         ) : null}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
@@ -162,7 +162,7 @@ export function NotificationBell() {
               <li key={item.id}>
                 <button
                   type="button"
-                  className={`w-full px-3 py-2 text-left text-sm hover:bg-muted/60 ${item.read_at === null ? 'font-medium' : 'text-muted-foreground'}`}
+                  className={`w-full px-3 py-2 text-left text-sm hover:bg-secondary ${item.read_at === null ? 'font-medium' : 'text-muted-foreground'}`}
                   onClick={() => {
                     follow(item)
                   }}

@@ -4,6 +4,7 @@ import { logout } from '@/api/endpoints'
 import { ApiError } from '@/api/client'
 import { describeError } from '@/api/errors'
 import type { Profile } from '@/api/schemas'
+import { Logo } from '@/components/Logo'
 import { UserAvatar } from '@/components/UserAvatar'
 import { Button } from '@/components/ui/button'
 import { FileDialog } from '@/features/files/FileDialog'
@@ -63,12 +64,15 @@ export function Shell({ me }: { me: Profile }) {
 
   return (
     <div className="flex h-screen flex-col">
-      <header className="flex items-center gap-4 border-b px-4 py-2 print:hidden">
-        <span className="font-semibold">Kantor</span>
+      <header className="flex items-center gap-4 border-b bg-card px-4 py-2 print:hidden">
+        <span className="flex items-center gap-2 font-semibold">
+          <Logo />
+          PRERP
+        </span>
         <MainNav role={me.role} current={current} onSelect={setView} />
         <div className="flex-1" />
         <span
-          className={`text-xs ${connection === 'online' ? 'text-emerald-600' : 'text-amber-600'}`}
+          className={`text-xs ${connection === 'online' ? 'text-success' : 'text-warning'}`}
           role="status"
           aria-live="polite"
         >

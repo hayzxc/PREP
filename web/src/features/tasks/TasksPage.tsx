@@ -90,7 +90,7 @@ export function TasksPage({ me }: { me: Profile }) {
                 <li key={task.id}>
                   <button
                     type="button"
-                    className={`w-full space-y-1 px-3 py-2.5 text-left ${selectedId === task.id ? 'bg-muted' : 'hover:bg-muted/50'}`}
+                    className={`w-full space-y-1 px-3 py-2.5 text-left ${selectedId === task.id ? 'bg-muted' : 'hover:bg-muted'}`}
                     onClick={() => {
                       openTask(task.id)
                     }}

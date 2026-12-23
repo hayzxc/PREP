@@ -78,7 +78,7 @@ export function ApprovalsPage({ me }: { me: Profile }) {
               <li key={approval.id}>
                 <button
                   type="button"
-                  className={`w-full space-y-1 px-3 py-2.5 text-left ${selectedId === approval.id ? 'bg-muted' : 'hover:bg-muted/50'}`}
+                  className={`w-full space-y-1 px-3 py-2.5 text-left ${selectedId === approval.id ? 'bg-muted' : 'hover:bg-muted'}`}
                   onClick={() => {
                     openApproval(approval.id)
                   }}

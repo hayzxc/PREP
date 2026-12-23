@@ -47,7 +47,7 @@ export function ConversationFilesPanel({
   }
   const entries = loaded ? sharedFiles(messages) : []
   return (
-    <aside aria-label="File di percakapan" className="flex w-72 shrink-0 flex-col border-l bg-muted/20">
+    <aside aria-label="File di percakapan" className="flex w-72 shrink-0 flex-col border-l bg-card">
       <div className="flex items-center gap-2 border-b px-3 py-2.5">
         <h3 className="flex-1 text-sm font-semibold">File di percakapan</h3>
         <Button size="icon-sm" variant="ghost" aria-label="Tutup panel file" onClick={onClose}>
@@ -65,7 +65,7 @@ export function ConversationFilesPanel({
               <li key={`${String(message.id)}-${file.id}`}>
                 <ContextMenu modal={false}>
                   <ContextMenuTrigger asChild>
-                    <div className="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-muted/60 data-[state=open]:bg-muted">
+                    <div className="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-secondary data-[state=open]:bg-secondary">
                       <FileIcon className="size-4 shrink-0 text-muted-foreground" />
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm" title={file.original_name}>

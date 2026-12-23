@@ -122,9 +122,9 @@ export function Composer({ members, replyTo, onCancelReply, onSend, onAttach, on
   const tooLong = length > MAX_MESSAGE_LENGTH
 
   return (
-    <div className="border-t bg-background p-3">
+    <div className="border-t bg-card p-3">
       {replyTo ? (
-        <div className="mb-2 flex items-start gap-2 rounded-lg border-l-4 border-sky-400 bg-muted/50 px-2 py-1 text-xs">
+        <div className="mb-2 flex items-start gap-2 rounded-lg border-l-4 border-brand bg-muted px-2 py-1 text-xs">
           <div className="min-w-0 flex-1">
             <span className="font-medium">Membalas {replyTo.senderName}</span>
             <p className="truncate text-muted-foreground">{replyTo.preview}</p>

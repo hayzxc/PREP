@@ -12,7 +12,7 @@ export function FileChip({ file }: { file: ListedFile }) {
   const openFile = useNavStore((state) => state.openFile)
 
   return (
-    <div className="flex max-w-sm items-center gap-2 rounded-lg border bg-background text-foreground px-2 py-1.5 text-sm">
+    <div className="flex max-w-sm items-center gap-2 rounded-xl border bg-card text-foreground px-2 py-1.5 text-sm">
       <FileIcon className="size-4 shrink-0 text-muted-foreground" />
       <span className="min-w-0 flex-1 truncate" title={file.original_name}>
         {file.original_name}
