@@ -2,6 +2,7 @@ import type { Profile } from '@/api/schemas'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { MyPayslipsPanel } from '@/features/hris/MyPayslipsPanel'
 import { MyProfilePanel } from '@/features/hris/MyProfilePanel'
+import { PasswordCard } from './PasswordCard'
 import { PhotoCard } from './PhotoCard'
 
 export function ProfilePage({ me }: { me: Profile }) {
@@ -15,6 +16,7 @@ export function ProfilePage({ me }: { me: Profile }) {
         </TabsList>
         <TabsContent value="profile" className="space-y-6 pt-4">
           <PhotoCard me={me} />
+          <PasswordCard me={me} />
           <MyProfilePanel me={me} />
         </TabsContent>
         <TabsContent value="payslips" className="pt-4">

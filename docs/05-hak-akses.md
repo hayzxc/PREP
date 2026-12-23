@@ -25,6 +25,7 @@ Default: tolak. Akses hanya diberikan oleh aturan di file ini.
 | Kelola penggajian | Ya | Ya | Tidak | Tidak |
 | Lihat slip gaji | Miliknya sendiri | Miliknya sendiri | Miliknya sendiri | Miliknya sendiri |
 | Ganti atau hapus foto profil | Miliknya sendiri | Miliknya sendiri | Miliknya sendiri | Miliknya sendiri |
+| Ganti password | Miliknya sendiri | Miliknya sendiri | Miliknya sendiri | Miliknya sendiri |
 | Lihat audit log | Ya | Tidak | Tidak | Tidak |
 
 \* Untuk cuti dan izin, penyetujunya hanya kepala divisi sendiri atau admin.

@@ -56,6 +56,13 @@ Isi Beranda:
 - Server memindai foto dengan ClamAV, lalu menyimpannya ulang sebagai JPEG 256x256 sehingga metadata seperti lokasi GPS hilang.
 - Foto terlihat oleh semua user yang login. Link penyimpanan tidak pernah diberikan ke klien.
 
+## Password
+
+- Setiap user mengganti passwordnya sendiri di halaman Profil dengan memasukkan password saat ini. Tidak ada yang bisa mengganti password orang lain.
+- Password baru 8 sampai 128 karakter dan harus berbeda dari password saat ini.
+- Setelah berhasil, user tetap masuk di perangkat yang dipakai.
+- Percobaan gagal dibatasi. Lihat [09-keamanan-deployment.md](09-keamanan-deployment.md).
+
 ## Kriteria terima
 
 - [ ] HRIS-01: Hanya admin dan HR yang mengubah data karyawan; kepala melihat divisinya tanpa data gaji; mutasi dicatat.
@@ -76,3 +83,5 @@ Isi Beranda:
 - [ ] PROF-02: User menghapus foto profilnya sendiri.
 - [ ] PROF-03: Foto yang bukan gambar, terlalu besar, atau terdeteksi virus ditolak.
 - [ ] PROF-04: Foto hanya bisa dibuka setelah login.
+- [ ] PROF-05: User mengganti passwordnya sendiri; password lama tidak berlaku lagi, dan dua penggantian bersamaan hanya menyimpan satu.
+- [ ] PROF-06: Password saat ini yang salah ditolak tanpa mengeluarkan user, dibatasi, dan dicatat di audit log tanpa isi password.

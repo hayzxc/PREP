@@ -23,25 +23,36 @@ const (
 	maxFailedLogins   = 5
 	failedLoginWindow = 15 * time.Minute
 
-	ActionLoginFailed = "auth.login_failed"
+	maxFailedPasswordChanges   = 5
+	failedPasswordChangeWindow = 15 * time.Minute
+
+	ActionLoginFailed          = "auth.login_failed"
+	ActionPasswordChanged      = "auth.password_changed"
+	ActionPasswordChangeFailed = "auth.password_change_failed"
 )
 
 var errInvalidCredentials = platform.NewError(http.StatusUnauthorized, "unauthenticated", "Email atau password salah.")
 
+var errWrongCurrentPassword = platform.Validation("Password saat ini salah.")
+
 type Service struct {
-	q       *store.Queries
-	auditor contract.Auditor
-	limiter *limiter
-	now     func() time.Time
-	dummy   func() (string, error)
+	pool          *pgxpool.Pool
+	q             *store.Queries
+	auditor       contract.Auditor
+	limiter       *limiter
+	changeLimiter *limiter
+	now           func() time.Time
+	dummy         func() (string, error)
 }
 
 func NewService(pool *pgxpool.Pool, auditor contract.Auditor) *Service {
 	return &Service{
-		q:       store.New(pool),
-		auditor: auditor,
-		limiter: newLimiter(maxFailedLogins, failedLoginWindow, time.Now),
-		now:     time.Now,
+		pool:          pool,
+		q:             store.New(pool),
+		auditor:       auditor,
+		limiter:       newLimiter(maxFailedLogins, failedLoginWindow, time.Now),
+		changeLimiter: newLimiter(maxFailedPasswordChanges, failedPasswordChangeWindow, time.Now),
+		now:           time.Now,
 		dummy: sync.OnceValues(func() (string, error) {
 			return password.Hash(uuid.NewString())
 		}),
@@ -140,6 +151,78 @@ func (s *Service) failLogin(ctx context.Context, email, ip, reason string) error
 		return fmt.Errorf("audit failed login: %w", err)
 	}
 	return errInvalidCredentials
+}
+
+func (s *Service) ChangePassword(ctx context.Context, actor contract.Actor, current, next, ip string) error {
+	if current == "" {
+		return platform.Validation("Password saat ini wajib diisi.")
+	}
+	if err := password.Validate(next); err != nil {
+		return err
+	}
+	if next == current {
+		return platform.Validation("Password baru harus berbeda dari password saat ini.")
+	}
+	key := actor.ID.String()
+	reservedAt, ok := s.changeLimiter.reserve(key)
+	if !ok {
+		return platform.ErrRateLimited
+	}
+	changed, err := s.replacePassword(ctx, actor, current, next, ip)
+	if err != nil {
+		s.changeLimiter.release(reservedAt, key)
+		return err
+	}
+	if !changed {
+		if err := s.auditor.Log(ctx, &actor.ID, ActionPasswordChangeFailed, "user", key, map[string]string{"ip": ip}); err != nil {
+			return fmt.Errorf("audit failed password change: %w", err)
+		}
+		return errWrongCurrentPassword
+	}
+	s.changeLimiter.release(reservedAt, key)
+	return nil
+}
+
+func (s *Service) replacePassword(ctx context.Context, actor contract.Actor, current, next, ip string) (bool, error) {
+	currentHash, err := s.q.GetPasswordHash(ctx, actor.ID)
+	if err != nil {
+		return false, fmt.Errorf("get password hash: %w", err)
+	}
+	match, err := password.Verify(current, currentHash)
+	if err != nil {
+		slog.WarnContext(ctx, "stored password hash is unusable", "user_id", actor.ID, "error", err)
+		return false, nil
+	}
+	if !match {
+		return false, nil
+	}
+	newHash, err := password.Hash(next)
+	if err != nil {
+		return false, fmt.Errorf("hash new password: %w", err)
+	}
+	changed := false
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		rows, err := s.q.WithTx(tx).ChangePassword(ctx, store.ChangePasswordParams{
+			ID:          actor.ID,
+			CurrentHash: currentHash,
+			NewHash:     newHash,
+		})
+		if err != nil {
+			return fmt.Errorf("change password: %w", err)
+		}
+		if rows == 0 {
+			return nil
+		}
+		changed = true
+		if err := s.auditor.LogTx(ctx, tx, &actor.ID, ActionPasswordChanged, "user", actor.ID.String(), map[string]string{"ip": ip}); err != nil {
+			return fmt.Errorf("audit password change: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return false, err
+	}
+	return changed, nil
 }
 
 func (s *Service) Logout(ctx context.Context, token string) error {

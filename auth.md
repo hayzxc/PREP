@@ -64,10 +64,12 @@ Kirim cookie `session` di setiap request. Tidak ada header `Authorization`.
 | HTTP | code | Endpoint | Tindakan |
 | --- | --- | --- | --- |
 | 400 | `validation_error` | `/auth/login` | Email atau password kosong. Perbaiki input |
+| 400 | `validation_error` | `/me/password` | Password saat ini salah, atau password baru tidak memenuhi syarat. Baca pesannya |
 | 401 | `unauthenticated` | `/auth/login` | Email atau password salah, atau akun nonaktif. Pesannya sama untuk semuanya. Minta kredensial yang benar ke pengguna |
 | 401 | `unauthenticated` | semua lainnya | Tidak ada sesi atau sesi sudah tidak berlaku. Login ulang |
 | 403 | `forbidden` | semua yang mengubah data | `Origin` tidak sah, atau peran tidak boleh melakukan aksi ini. Jangan diulang tanpa perubahan |
 | 429 | `rate_limited` | `/auth/login` | 5 kali gagal per 15 menit per akun dan per IP. Berhenti, tunggu, dan beri tahu pengguna. Jangan diulang terus |
+| 429 | `rate_limited` | `/me/password` | 5 kali gagal per 15 menit per user. Berhenti dan tunggu |
 
 Format error selalu `{ "error": { "code": "...", "message": "..." } }`. Daftar lengkap kode ada di [docs/04-api.md](docs/04-api.md).
 

@@ -33,6 +33,6 @@ Satu tempat untuk komunikasi antar divisi, pengiriman file yang terkontrol, dan 
 | Tugas | Buat, tenggat, prioritas, status, lampiran, komentar | Tugas berulang, laporan kinerja |
 | Persetujuan | Ajukan, setujui atau tolak dengan catatan, riwayat, dipakai ulang modul lain | Persetujuan bertahap, delegasi, lampiran |
 | HRIS | Data karyawan dan mutasi, absensi, cuti (jatah per karyawan, bawaan 12 hari per tahun) dan izin, penggajian, slip gaji | Jam kerja dan keterlambatan, lampiran surat dokter |
-| Profil | Foto profil, data kepegawaian sendiri | Ubah password sendiri |
+| Profil | Foto profil, ubah password sendiri, data kepegawaian sendiri | Lupa password lewat email |
 | Notifikasi | Di aplikasi dan notifikasi browser saat aplikasi terbuka | Email, push mobile |
 | Suara dan video | Tidak ada | Rapat dengan LiveKit |

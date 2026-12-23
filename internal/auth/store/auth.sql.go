@@ -12,6 +12,26 @@ import (
 	"github.com/google/uuid"
 )
 
+const changePassword = `-- name: ChangePassword :execrows
+update users
+set password_hash = $1
+where id = $2 and password_hash = $3 and is_active
+`
+
+type ChangePasswordParams struct {
+	NewHash     string
+	ID          uuid.UUID
+	CurrentHash string
+}
+
+func (q *Queries) ChangePassword(ctx context.Context, arg ChangePasswordParams) (int64, error) {
+	result, err := q.db.Exec(ctx, changePassword, arg.NewHash, arg.ID, arg.CurrentHash)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const createSession = `-- name: CreateSession :execrows
 insert into sessions (id, user_id, token_hash, expires_at)
 select $1::uuid, u.id, $2::bytea, $3::timestamptz
@@ -57,6 +77,19 @@ func (q *Queries) GetLoginUser(ctx context.Context, email string) (GetLoginUserR
 	var i GetLoginUserRow
 	err := row.Scan(&i.ID, &i.PasswordHash, &i.IsActive)
 	return i, err
+}
+
+const getPasswordHash = `-- name: GetPasswordHash :one
+select password_hash
+from users
+where id = $1
+`
+
+func (q *Queries) GetPasswordHash(ctx context.Context, id uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, getPasswordHash, id)
+	var password_hash string
+	err := row.Scan(&password_hash)
+	return password_hash, err
 }
 
 const getProfile = `-- name: GetProfile :one

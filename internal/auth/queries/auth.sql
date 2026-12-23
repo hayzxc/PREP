@@ -28,3 +28,13 @@ where token_hash = $1 and revoked_at is null;
 select id, name, email, role, division_id, avatar_id
 from users
 where id = $1;
+
+-- name: GetPasswordHash :one
+select password_hash
+from users
+where id = $1;
+
+-- name: ChangePassword :execrows
+update users
+set password_hash = sqlc.arg(new_hash)
+where id = sqlc.arg(id) and password_hash = sqlc.arg(current_hash) and is_active;

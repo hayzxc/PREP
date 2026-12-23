@@ -40,6 +40,10 @@ export function logout() {
   return apiVoid({ method: 'POST', path: '/auth/logout' })
 }
 
+export function changePassword(currentPassword: string, newPassword: string) {
+  return apiVoid({ method: 'POST', path: '/me/password', json: { current_password: currentPassword, new_password: newPassword } })
+}
+
 export function fetchMe() {
   return apiJson(profileSchema, { method: 'GET', path: '/me' })
 }

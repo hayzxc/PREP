@@ -25,6 +25,7 @@ func (h *Handler) Routes(r chi.Router) {
 		r.Use(platform.RequireSession(h.svc.ResolveSession))
 		r.Post("/auth/logout", h.logout)
 		r.Get("/me", h.me)
+		r.Post("/me/password", h.changePassword)
 	})
 }
 
@@ -77,4 +78,28 @@ func (h *Handler) me(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	platform.WriteJSON(w, r, http.StatusOK, profile)
+}
+
+type changePasswordRequest struct {
+	CurrentPassword string `json:"current_password"`
+	NewPassword     string `json:"new_password"`
+}
+
+func (h *Handler) changePassword(w http.ResponseWriter, r *http.Request) {
+	actor, ok := platform.ActorFrom(r.Context())
+	if !ok {
+		platform.WriteError(w, r, platform.ErrUnauthenticated)
+		return
+	}
+	var req changePasswordRequest
+	if err := platform.DecodeJSON(w, r, &req); err != nil {
+		platform.WriteError(w, r, err)
+		return
+	}
+	ip := platform.ClientIP(r, h.trustProxy)
+	if err := h.svc.ChangePassword(r.Context(), actor, req.CurrentPassword, req.NewPassword, ip); err != nil {
+		platform.WriteError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

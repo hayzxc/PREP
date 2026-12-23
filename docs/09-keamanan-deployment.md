@@ -4,10 +4,11 @@
 
 - Password di-hash dengan Argon2id. Panjang 8 sampai 128 karakter.
 - Login dibatasi: awal 5 kali gagal per 15 menit per akun dan per IP. Penghitung disimpan di memori, jadi hanya berlaku untuk satu instance.
+- Ganti password meminta password saat ini dan dibatasi 5 kali gagal per 15 menit per user. Penghitungnya terpisah dari login, juga di memori.
 - Token sesi acak; database hanya menyimpan hash-nya.
 - HTTPS wajib.
 - WebSocket dan request yang mengubah data memeriksa `Origin` (perlindungan CSRF).
-- Audit log untuk: login gagal, perubahan akun dan peran, perubahan anggota channel, pencabutan file, perubahan data karyawan, cuti dan izin, dan penggajian. Perubahan item penggajian mencatat gaji bersih yang baru; audit log hanya bisa dibaca admin.
+- Audit log untuk: login gagal, ganti password (berhasil dan gagal, tanpa isi password), perubahan akun dan peran, perubahan anggota channel, pencabutan file, perubahan data karyawan, cuti dan izin, dan penggajian. Perubahan item penggajian mencatat gaji bersih yang baru; audit log hanya bisa dibaca admin.
 
 ## Akun admin pertama
 
