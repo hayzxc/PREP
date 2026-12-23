@@ -183,6 +183,7 @@ create table employee_profiles (
   bank_account text,
   base_salary bigint not null default 0,
   allowances bigint not null default 0,
+  annual_leave_days int not null default 12 check (annual_leave_days between 0 and 365),
   updated_at timestamptz not null default now()
 );
 
@@ -363,6 +364,7 @@ where u.id = a.approver_id and a.status = 'pending' and a.approver_division_id i
 - `approvals.approver_division_id` diisi untuk cuti dan izin yang diajukan staff dan HR: divisi pengaju saat mengajukan. Kosong untuk pengajuan umum dan pengajuan kepala divisi. Jika terisi sedangkan `approver_id` kosong, pengajuan diputuskan admin aktif atau kepala aktif divisi itu. Pengajuan yang dilepas oleh migrasi 7 tidak mendapat riwayat atau notifikasi.
 - Urutan kunci: baris `users` (admin aktif dulu, lalu user lain, masing-masing urut `id`), baru baris `approvals`. Perubahan akun mengunci `users` dengan `for no key update` supaya insert yang merujuk user itu (notifikasi, riwayat, audit) tidak ikut menunggu.
 - Kolom salinan di `payroll_items` (nama sampai rekening) diisi saat finalisasi. `employee_name` kosong berarti salinan belum ada, sehingga data terkini yang dipakai; selain itu kolom kosong berarti datanya memang kosong saat finalisasi.
+- `employee_profiles.annual_leave_days` adalah jatah cuti per tahun. User tanpa baris profil dianggap berjatah 12 hari. `leave_balances` tidak dipakai.
 - Nominal gaji disimpan dalam rupiah utuh (`bigint`).
 - User tidak dihapus, hanya dinonaktifkan (`is_active = false`).
 - Saat menyimpan pesan, kunci baris percakapan (`select ... for update`) dalam transaksi yang sama. Ini menjaga urutan `messages.id` per percakapan sehingga pengambilan pesan dengan `after` tidak melewatkan pesan.

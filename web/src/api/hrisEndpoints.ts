@@ -46,6 +46,7 @@ export interface UpdateEmployeeInput {
   bank_account?: string | null
   base_salary?: number | null
   allowances?: number | null
+  annual_leave_days?: number
   division_id?: string | null
   mutation_reason?: string | null
   effective_date?: string

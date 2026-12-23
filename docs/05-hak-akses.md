@@ -19,7 +19,7 @@ Default: tolak. Akses hanya diberikan oleh aturan di file ini.
 | Putuskan pengajuan | Dari kepala divisi, jika dipilih pengaju, atau jika dialihkan | Tidak | Jika dipilih pengaju, atau jika dialihkan ke divisinya | Tidak |
 | Lihat pengajuan | Jika pengaju atau penyetuju | Jika pengaju | Jika pengaju atau penyetuju | Jika pengaju |
 | Lihat semua cuti dan izin | Ya | Ya | Tidak | Tidak |
-| Lihat data karyawan | Semua, termasuk gaji | Semua, termasuk gaji | Divisinya, tanpa gaji, rekening, dan email | Miliknya sendiri |
+| Lihat data karyawan | Semua, termasuk gaji | Semua, termasuk gaji | Divisinya, tanpa gaji, rekening, email, dan jatah cuti | Miliknya sendiri |
 | Ubah data karyawan | Ya | Ya | Tidak | Tidak |
 | Lihat absensi | Semua | Semua | Divisinya | Miliknya sendiri |
 | Kelola penggajian | Ya | Ya | Tidak | Tidak |
@@ -47,6 +47,7 @@ boleh_unduh(user, file) =
 - Kepala divisi yang pindah divisi, diturunkan perannya, atau dinonaktifkan tidak bisa lagi memutuskan cuti dan izin divisi lamanya. Pengajuan yang masih menunggu dialihkan ke kepala divisi itu (termasuk yang diangkat kemudian) atau admin. Pengajuan umum tidak dialihkan.
 - Admin dan HR melihat data cuti dan izin semua orang dari HRIS, tetapi pengajuan umum orang lain tetap tertutup. Lihat [14-hris.md](14-hris.md).
 - Membuka semua modul untuk admin tidak membuka DM dan file pribadi. Lampiran tugas bisa dibuka admin karena admin melihat tugasnya.
+- Jatah cuti diatur admin dan HR. HR boleh mengubah jatahnya sendiri. Karyawan hanya melihat jatahnya sendiri, dan kepala divisi tidak melihat jatah karyawan divisinya.
 - User nonaktif tidak bisa login, termasuk saat dinonaktifkan ketika login sedang diproses. Semua sesinya dicabut dan WebSocket-nya diputus.
 - Admin bisa membuat akun admin lain atau menjadikan user lain admin. Peran lain tidak bisa.
 - Admin tidak bisa mengubah perannya sendiri atau menonaktifkan akunnya sendiri, sehingga selalu ada admin aktif.

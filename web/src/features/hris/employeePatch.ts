@@ -13,6 +13,7 @@ export interface EmployeeFormValues {
   bankAccount: string
   baseSalary: number | null
   allowances: number | null
+  annualLeaveDays: number | undefined
   mutationReason: string
   effectiveDate: string
 }
@@ -54,6 +55,9 @@ export function buildEmployeePatch(original: Employee, values: EmployeeFormValue
   }
   if (values.allowances !== (original.allowances ?? null)) {
     patch.allowances = values.allowances
+  }
+  if (values.annualLeaveDays !== undefined && values.annualLeaveDays !== original.annual_leave_days) {
+    patch.annual_leave_days = values.annualLeaveDays
   }
   if (isMutation(original, values)) {
     const reason = textOrNull(values.mutationReason)

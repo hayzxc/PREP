@@ -74,15 +74,15 @@ Endpoint daftar mengembalikan `{ "items": [ ... ] }`. Endpoint dengan `before` m
 | `POST /approvals/{id}/decision` | `status` (`approved` atau `rejected`), `note` (wajib jika menolak) | Putuskan |
 | `POST /approvals/{id}/cancel` | | Batalkan pengajuan sendiri |
 | `GET /hris/summary` | | Jumlah karyawan aktif dan siapa yang tidak masuk hari ini |
-| `GET /hris/employees` | `division_id?` | Data karyawan |
-| `GET /hris/employees/me` | | Data kepegawaian sendiri |
-| `PATCH /hris/employees/{id}` | Field data karyawan, `division_id?`, `mutation_reason?`, `effective_date?` | Ubah data karyawan |
+| `GET /hris/employees` | `division_id?` | Data karyawan. `annual_leave_days` (jatah cuti) hanya untuk admin dan HR |
+| `GET /hris/employees/me` | | Data kepegawaian sendiri, termasuk `annual_leave_days` |
+| `PATCH /hris/employees/{id}` | Field data karyawan, `annual_leave_days?` (0 sampai 365), `division_id?`, `mutation_reason?`, `effective_date?` | Ubah data karyawan |
 | `GET /hris/employees/{id}/mutations` | | Riwayat mutasi |
 | `GET /hris/attendance` | `scope=mine`, `division`, atau `all`; `month?` (`YYYY-MM`) | Rekap absensi |
 | `GET /hris/attendance/today` | | Absensi sendiri hari ini |
 | `POST /hris/attendance/clock-in`, `clock-out` | `note?` | Absen masuk atau pulang |
 | `GET /hris/leaves` | `scope=mine` atau `all` | Cuti dan izin, termasuk `approver_id` dan `approver_division_id` (uuid atau `null`) |
-| `GET /hris/leaves/balance` | | Jatah cuti sendiri tahun ini: `year`, `total_days`, `used_days`, `remaining_days`. 403 untuk admin |
+| `GET /hris/leaves/balance` | | Jatah cuti sendiri tahun ini: `year`, `total_days` (jatah orang itu), `used_days`, `remaining_days`. 403 untuk admin |
 | `POST /hris/leaves` | `leave_type`, `start_date`, `end_date`, `reason`, `approver_id` (wajib untuk staff dan HR, dilarang untuk kepala) | Ajukan cuti atau izin. Putuskan atau batalkan lewat `/approvals/{approval_id}` |
 | `GET /hris/payrolls`, `GET /hris/payrolls/{id}` | | Periode penggajian |
 | `POST /hris/payrolls` | `period_month` | Buat draf periode |

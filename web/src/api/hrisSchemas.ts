@@ -35,6 +35,7 @@ export const employeeSchema = z.object({
   bank_account: z.string().nullable().optional(),
   base_salary: money.nullable().optional(),
   allowances: money.nullable().optional(),
+  annual_leave_days: z.number().int().nonnegative().optional(),
   updated_at: timestamp,
 })
 export type Employee = z.infer<typeof employeeSchema>

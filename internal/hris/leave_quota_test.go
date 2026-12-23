@@ -123,3 +123,89 @@ func TestHRIS14_LeaveWaitsForConcurrentQuotaChange(t *testing.T) {
 		t.Fatalf("leave requests = %d, want 0", n)
 	}
 }
+
+func TestHRIS13_AdminAndHRSetAnnualLeaveQuota(t *testing.T) {
+	e := setupLeave(t)
+	path := "/hris/employees/" + e.staffOps.ID.String()
+	for i, actor := range []contract.Actor{e.admin, e.hr} {
+		days := 14 + i
+		rec := e.do(t, actor, http.MethodPatch, path, map[string]any{"annual_leave_days": days})
+		apitest.RequireStatus(t, rec, http.StatusOK)
+		if got := apitest.Decode[hris.Employee](t, rec).AnnualLeaveDays; got == nil || *got != days {
+			t.Fatalf("%s: quota = %v, want %d", actor.Role, got, days)
+		}
+		e.requireBalance(t, e.staffOps, days, 0, days)
+	}
+	for _, actor := range []contract.Actor{e.headOps, e.staffOps} {
+		apitest.RequireError(t, e.do(t, actor, http.MethodPatch, path, map[string]any{"annual_leave_days": 30}), http.StatusForbidden, "forbidden")
+	}
+	e.patchEmployee(t, e.staffOps.ID, map[string]any{"phone": "0812"})
+	e.requireBalance(t, e.staffOps, 15, 0, 15)
+
+	e.patchEmployee(t, e.staffFin.ID, map[string]any{"phone": "0813"})
+	e.requireBalance(t, e.staffFin, 12, 0, 12)
+	e.patchEmployee(t, e.staffFin.ID, map[string]any{"annual_leave_days": 0})
+	e.requireBalance(t, e.staffFin, 0, 0, 0)
+	e.patchEmployee(t, e.hr.ID, map[string]any{"annual_leave_days": 20})
+	e.requireBalance(t, e.hr, 20, 0, 20)
+}
+
+func TestHRIS13_QuotaVisibleToHRAdminAndOwnerOnly(t *testing.T) {
+	e := setup(t)
+	quotaOf := func(actor contract.Actor) *int {
+		t.Helper()
+		rec := e.do(t, actor, http.MethodGet, "/hris/employees", nil)
+		apitest.RequireStatus(t, rec, http.StatusOK)
+		for _, employee := range apitest.Decode[struct {
+			Items []hris.Employee `json:"items"`
+		}](t, rec).Items {
+			if employee.UserID == e.staffOps.ID {
+				return employee.AnnualLeaveDays
+			}
+		}
+		t.Fatalf("%s: employee not listed", actor.Role)
+		return nil
+	}
+	for _, actor := range []contract.Actor{e.admin, e.hr} {
+		if got := quotaOf(actor); got == nil || *got != 12 {
+			t.Fatalf("%s: quota = %v, want 12", actor.Role, got)
+		}
+	}
+	if got := quotaOf(e.headOps); got != nil {
+		t.Fatalf("head sees quota %d", *got)
+	}
+	rec := e.do(t, e.staffOps, http.MethodGet, "/hris/employees/me", nil)
+	apitest.RequireStatus(t, rec, http.StatusOK)
+	if got := apitest.Decode[hris.Employee](t, rec).AnnualLeaveDays; got == nil || *got != 12 {
+		t.Fatalf("own quota = %v, want 12", got)
+	}
+}
+
+func TestHRIS13_InvalidQuotaStoresNothing(t *testing.T) {
+	e := setupLeave(t)
+	for _, value := range []any{nil, -1, 366, 12.5, "12"} {
+		rec := e.do(t, e.hr, http.MethodPatch, "/hris/employees/"+e.staffOps.ID.String(), map[string]any{"annual_leave_days": value, "phone": "0812"})
+		apitest.RequireError(t, rec, http.StatusBadRequest, "validation_error")
+	}
+	if n := testdb.Count(t, e.pool, "select count(*) from employee_profiles"); n != 0 {
+		t.Fatalf("profiles = %d, want 0", n)
+	}
+	e.patchEmployee(t, e.staffOps.ID, map[string]any{"annual_leave_days": 365})
+	e.requireBalance(t, e.staffOps, 365, 0, 365)
+}
+
+func TestHRIS13_QuotaChangeAuditedWithoutValue(t *testing.T) {
+	e := setup(t)
+	for range 2 {
+		e.patchEmployee(t, e.staffOps.ID, map[string]any{"annual_leave_days": 17})
+	}
+	const audits = "select count(*) from audit_logs where action = $1 and target_id = $2"
+	id := e.staffOps.ID.String()
+	if n := testdb.Count(t, e.pool, audits, hris.ActionEmployeeUpdated, id); n != 1 {
+		t.Fatalf("audit rows = %d, want 1", n)
+	}
+	const matching = audits + ` and detail = '{"changed_fields": ["annual_leave_days"], "division_changed": false, "job_title_changed": false}'`
+	if n := testdb.Count(t, e.pool, matching, hris.ActionEmployeeUpdated, id); n != 1 {
+		t.Fatal("audit detail does not list only the field name")
+	}
+}

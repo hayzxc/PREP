@@ -89,6 +89,7 @@ type Employee struct {
 	BankAccount      *string    `json:"bank_account,omitempty"`
 	BaseSalary       *int64     `json:"base_salary,omitempty"`
 	Allowances       *int64     `json:"allowances,omitempty"`
+	AnnualLeaveDays  *int       `json:"annual_leave_days,omitempty"`
 	UpdatedAt        time.Time  `json:"updated_at"`
 }
 
@@ -120,6 +121,8 @@ func toEmployee(r store.EmployeeRow, includeSensitive bool) Employee {
 		emp.BankAccount = r.BankAccount
 		emp.BaseSalary = &base
 		emp.Allowances = &allow
+		days := r.AnnualLeaveDays
+		emp.AnnualLeaveDays = &days
 	}
 	return emp
 }
@@ -350,6 +353,7 @@ type UpdateEmployeeInput struct {
 	BankAccount      platform.Optional[string]    `json:"bank_account"`
 	BaseSalary       platform.Optional[int64]     `json:"base_salary"`
 	Allowances       platform.Optional[int64]     `json:"allowances"`
+	AnnualLeaveDays  platform.Optional[int]       `json:"annual_leave_days"`
 	DivisionID       platform.Optional[uuid.UUID] `json:"division_id"`
 	MutationReason   platform.Optional[string]    `json:"mutation_reason"`
 	EffectiveDate    platform.Optional[string]    `json:"effective_date"`
@@ -424,6 +428,9 @@ func (s *Service) UpdateEmployee(ctx context.Context, actor contract.Actor, user
 				next.Allowances = in.Allowances.Value
 			}
 		}
+		if in.AnnualLeaveDays.Set {
+			next.AnnualLeaveDays = in.AnnualLeaveDays.Value
+		}
 		if in.DivisionID.Set {
 			next.DivisionID = in.DivisionID.Ptr()
 		}
@@ -465,6 +472,7 @@ func (s *Service) UpdateEmployee(ctx context.Context, actor contract.Actor, user
 			BankAccount:      next.BankAccount,
 			BaseSalary:       next.BaseSalary,
 			Allowances:       next.Allowances,
+			AnnualLeaveDays:  next.AnnualLeaveDays,
 		})
 		if platform.IsUniqueViolation(err, "employee_profiles_employee_code_key") {
 			return platform.Validation("Kode karyawan sudah dipakai.")
@@ -533,6 +541,7 @@ func changedFields(cur, next store.EmployeeRow) []string {
 		{"bank_account", sameStrPtr(cur.BankAccount, next.BankAccount)},
 		{"base_salary", cur.BaseSalary == next.BaseSalary},
 		{"allowances", cur.Allowances == next.Allowances},
+		{"annual_leave_days", cur.AnnualLeaveDays == next.AnnualLeaveDays},
 		{"division_id", sameUUIDPtr(cur.DivisionID, next.DivisionID)},
 	} {
 		if !field.same {
@@ -964,6 +973,9 @@ func validateEmployeeInput(in UpdateEmployeeInput) error {
 	}
 	if err := validateAmount(in.Allowances, "Tunjangan"); err != nil {
 		return err
+	}
+	if in.AnnualLeaveDays.Set && (in.AnnualLeaveDays.Null || in.AnnualLeaveDays.Value < 0 || in.AnnualLeaveDays.Value > maxAnnualLeaveDays) {
+		return platform.Validation(fmt.Sprintf("Jatah cuti harus 0 sampai %d hari.", maxAnnualLeaveDays))
 	}
 	for _, opt := range []platform.Optional[string]{in.EmployeeCode, in.JobTitle, in.Phone, in.Address, in.BankName, in.BankAccount, in.MutationReason} {
 		if opt.Set && !opt.Null && utf8.RuneCountInString(strings.TrimSpace(opt.Value)) > maxTextLength {

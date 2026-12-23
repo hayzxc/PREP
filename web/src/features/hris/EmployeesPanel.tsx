@@ -27,11 +27,12 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { employmentStatusLabels, formatCurrency, formatDate } from '@/lib/format'
 import { toastInfo } from '@/stores/toast'
 import { buildEmployeePatch, isMutation } from './employeePatch'
-import { managesHr } from './permissions'
+import { canRequestLeave, managesHr } from './permissions'
 
 export function EmployeesPanel({ me }: { me: Profile }) {
   const canEdit = managesHr(me.role)
   const showSalary = managesHr(me.role)
+  const showQuota = managesHr(me.role)
   const divisionFilter = me.role === 'head' && me.division_id !== null ? me.division_id : undefined
   const employees = useEmployees(true, divisionFilter)
   const divisions = useDivisions()
@@ -61,13 +62,14 @@ export function EmployeesPanel({ me }: { me: Profile }) {
               <TableHead>Bergabung</TableHead>
               {showSalary ? <TableHead>Gaji Pokok</TableHead> : null}
               {showSalary ? <TableHead>Tunjangan</TableHead> : null}
+              {showQuota ? <TableHead>Jatah Cuti</TableHead> : null}
               <TableHead className="text-right">Aksi</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {employees.data.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={showSalary ? 9 : 7} className="text-center text-muted-foreground">
+                <TableCell colSpan={7 + (showSalary ? 2 : 0) + (showQuota ? 1 : 0)} className="text-center text-muted-foreground">
                   Belum ada data karyawan.
                 </TableCell>
               </TableRow>
@@ -98,6 +100,7 @@ export function EmployeesPanel({ me }: { me: Profile }) {
                         : '-'}
                     </TableCell>
                   ) : null}
+                  {showQuota ? <TableCell>{quotaText(employee)}</TableCell> : null}
                   <TableCell className="text-right">
                     <div className="flex justify-end gap-1">
                       <Button
@@ -151,6 +154,17 @@ export function EmployeesPanel({ me }: { me: Profile }) {
   )
 }
 
+const maxAnnualLeaveDays = 365
+
+function annualLeaveQuota(employee: Employee): number | undefined {
+  return canRequestLeave(employee.role) ? employee.annual_leave_days : undefined
+}
+
+function quotaText(employee: Employee): string {
+  const quota = annualLeaveQuota(employee)
+  return quota === undefined ? '-' : `${String(quota)} hari`
+}
+
 function parseNonNegativeInt(value: string): number | null {
   const trimmed = value.trim()
   if (trimmed === '') {
@@ -188,6 +202,8 @@ function EditEmployeeDialog({
   const [allowances, setAllowances] = useState(
     employee.allowances !== undefined && employee.allowances !== null ? String(employee.allowances) : '',
   )
+  const quota = annualLeaveQuota(employee)
+  const [annualLeaveDays, setAnnualLeaveDays] = useState(String(quota ?? ''))
   const [mutationReason, setMutationReason] = useState('')
   const [effectiveDate, setEffectiveDate] = useState('')
   const [formError, setFormError] = useState<string | null>(null)
@@ -199,6 +215,7 @@ function EditEmployeeDialog({
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: ['hris', 'employees'] })
       void client.invalidateQueries({ queryKey: hrisQueryKeys.summary })
+      void client.invalidateQueries({ queryKey: hrisQueryKeys.leaveBalance })
       void client.invalidateQueries({ queryKey: queryKeys.users })
       toastInfo('Data karyawan diperbarui.')
       onClose()
@@ -217,6 +234,11 @@ function EditEmployeeDialog({
       setFormError('Tunjangan harus berupa bilangan bulat non-negatif.')
       return
     }
+    const parsedQuota = parseNonNegativeInt(annualLeaveDays)
+    if (quota !== undefined && (parsedQuota === null || parsedQuota > maxAnnualLeaveDays)) {
+      setFormError(`Jatah cuti harus berupa bilangan bulat 0 sampai ${String(maxAnnualLeaveDays)}.`)
+      return
+    }
     setFormError(null)
     const patch = buildEmployeePatch(employee, {
       employeeCode,
@@ -230,6 +252,7 @@ function EditEmployeeDialog({
       bankAccount,
       baseSalary: parsedSalary,
       allowances: parsedAllowances,
+      annualLeaveDays: quota === undefined ? undefined : (parsedQuota ?? undefined),
       mutationReason,
       effectiveDate,
     })
@@ -389,6 +412,19 @@ function EditEmployeeDialog({
                 }}
               />
             </div>
+            {quota === undefined ? null : (
+              <div className="space-y-1">
+                <Label htmlFor="emp-quota">Jatah Cuti per Tahun (hari)</Label>
+                <Input
+                  id="emp-quota"
+                  inputMode="numeric"
+                  value={annualLeaveDays}
+                  onChange={(event) => {
+                    setAnnualLeaveDays(event.target.value)
+                  }}
+                />
+              </div>
+            )}
           </div>
 
           {mutating ? (

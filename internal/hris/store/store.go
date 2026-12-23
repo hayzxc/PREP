@@ -158,14 +158,15 @@ type UpsertProfileParams struct {
 	BankAccount      *string
 	BaseSalary       int64
 	Allowances       int64
+	AnnualLeaveDays  int
 }
 
 func (s *Store) UpsertEmployeeProfile(ctx context.Context, p UpsertProfileParams) error {
 	_, err := s.db.Exec(ctx, `
 insert into employee_profiles (
 	user_id, employee_code, job_title, employment_status, joined_at,
-	phone, address, bank_name, bank_account, base_salary, allowances, updated_at
-) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now())
+	phone, address, bank_name, bank_account, base_salary, allowances, annual_leave_days, updated_at
+) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, now())
 on conflict (user_id) do update set
 	employee_code = excluded.employee_code,
 	job_title = excluded.job_title,
@@ -177,9 +178,10 @@ on conflict (user_id) do update set
 	bank_account = excluded.bank_account,
 	base_salary = excluded.base_salary,
 	allowances = excluded.allowances,
+	annual_leave_days = excluded.annual_leave_days,
 	updated_at = now()
 `, p.UserID, p.EmployeeCode, p.JobTitle, p.EmploymentStatus, p.JoinedAt,
-		p.Phone, p.Address, p.BankName, p.BankAccount, p.BaseSalary, p.Allowances)
+		p.Phone, p.Address, p.BankName, p.BankAccount, p.BaseSalary, p.Allowances, p.AnnualLeaveDays)
 	return err
 }
 

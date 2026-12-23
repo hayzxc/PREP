@@ -28,6 +28,8 @@ const (
 
 	maxReasonLength = 2000
 	maxLeaveDays    = 365
+
+	maxAnnualLeaveDays = 365
 )
 
 var leaveTitles = map[string]string{

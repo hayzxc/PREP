@@ -26,9 +26,11 @@ Isi Beranda:
 - Kepala divisi yang pindah divisi, diturunkan, atau dinonaktifkan tidak bisa lagi memutuskan cuti dan izin divisi lamanya. Pengajuan yang masih menunggu dialihkan ke kepala divisi itu atau admin, baik perubahannya lewat `PATCH /users/{id}` maupun `PATCH /hris/employees/{id}`.
 - Keputusan dan pembatalan dilakukan lewat endpoint persetujuan. Status cuti berubah di transaksi yang sama.
 - Tanggal yang bertabrakan dengan pengajuan sendiri yang masih menunggu atau sudah disetujui ditolak.
-- Jatah cuti 12 hari kalender per orang per tahun (1 Januari sampai 31 Desember). Hanya `annual` yang mengurangi jatah; izin sakit dan izin keperluan lain tidak.
+- Jatah cuti dihitung dalam hari kalender per tahun (1 Januari sampai 31 Desember). Bawaannya 12 hari, dan admin atau HR bisa mengubahnya per karyawan (0 sampai 365) dari data karyawan. Satu angka berlaku untuk semua tahun. Hanya `annual` yang mengurangi jatah; izin sakit dan izin keperluan lain tidak.
 - Pengajuan yang menunggu dan disetujui mengurangi jatah; yang ditolak atau dibatalkan mengembalikannya. Cuti yang melewati pergantian tahun dihitung ke tahunnya masing-masing. Pengajuan yang melebihi sisa ditolak.
-- Sisa jatah tidak dibawa ke tahun berikutnya. Jatah dihitung dari `leave_requests`, sehingga tabel `leave_balances` dari migrasi 3 tidak dipakai.
+- Jatah boleh diturunkan di bawah pemakaian. Cuti yang sudah menunggu atau disetujui tetap berlaku, dan sisa cuti tampil 0.
+- Akun admin tidak mengajukan cuti, jadi jatahnya tidak ditampilkan.
+- Sisa jatah tidak dibawa ke tahun berikutnya. Pemakaian dihitung dari `leave_requests`, sehingga tabel `leave_balances` dari migrasi 3 tidak dipakai.
 - Belum ada lampiran surat dokter.
 
 ## Absensi
@@ -40,7 +42,7 @@ Isi Beranda:
 ## Data karyawan dan penggajian
 
 - Data kepegawaian diubah oleh admin dan HR. Perubahan divisi atau jabatan dicatat sebagai mutasi, dan perpindahan divisi ikut memindahkan keanggotaan channel divisi. Perpindahan divisi lewat `PATCH /users/{id}` juga dicatat sebagai mutasi, berlaku pada tanggal hari itu menurut zona waktu kantor.
-- Kepala divisi melihat karyawan divisinya tanpa email, rekening, gaji, dan tunjangan.
+- Kepala divisi melihat karyawan divisinya tanpa email, rekening, gaji, tunjangan, dan jatah cuti.
 - Satu periode penggajian per bulan. Draf dibuat dari gaji pokok dan tunjangan karyawan aktif, lalu bisa diubah per orang.
 - Gaji pokok, tunjangan, lembur, dan potongan masing-masing maksimal Rp1.000.000.000.000, baik di data karyawan maupun di item penggajian.
 - Setelah difinalisasi, periode tidak bisa diubah dan slip gaji muncul di halaman Profil masing-masing.
@@ -64,10 +66,12 @@ Isi Beranda:
 - [ ] HRIS-06: Cuti kepala divisi diputuskan admin.
 - [ ] HRIS-07: Tanggal yang bertabrakan ditolak, juga saat dua pengajuan dikirim bersamaan.
 - [ ] HRIS-08: Hanya admin dan HR yang melihat semua cuti dan ringkasan HRIS.
-- [ ] HRIS-09: Cuti tahunan dibatasi 12 hari per tahun, dan jatah kembali saat pengajuan ditolak atau dibatalkan.
+- [ ] HRIS-09: Cuti tahunan dibatasi jatah karyawan per tahun, bawaan 12 hari, dan jatah kembali saat pengajuan ditolak atau dibatalkan.
 - [ ] HRIS-10: Penyetuju cuti dan izin hanya kepala divisi pengaju atau admin.
 - [ ] HRIS-11: Peran, divisi, dan status akun diperiksa ulang saat pengajuan disimpan.
 - [ ] HRIS-12: Cuti dan izin yang masih menunggu dialihkan ke kepala divisi pengaju atau admin saat penyetujunya pindah divisi.
+- [ ] HRIS-13: Admin dan HR mengatur jatah cuti tiap karyawan; peran lain ditolak dan kepala divisi tidak melihatnya.
+- [ ] HRIS-14: Pengajuan dan sisa cuti memakai jatah masing-masing karyawan, juga saat jatah diubah bersamaan dengan pengajuan.
 - [ ] PROF-01: User mengganti foto profilnya sendiri dan foto lama dihapus dari penyimpanan.
 - [ ] PROF-02: User menghapus foto profilnya sendiri.
 - [ ] PROF-03: Foto yang bukan gambar, terlalu besar, atau terdeteksi virus ditolak.
