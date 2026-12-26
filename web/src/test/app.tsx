@@ -1,7 +1,7 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { render } from '@testing-library/react'
 import type { ReactNode } from 'react'
-import { ApiError, setTransportForTest, type ApiRequest } from '@/api/client'
+import { setTransportForTest, type ApiRequest } from '@/api/client'
 import { createAppQueryClient } from '@/api/queries'
 import type { Profile, Role, User } from '@/api/schemas'
 import { ids } from './fixtures'
@@ -28,9 +28,6 @@ export function renderWithApi(node: ReactNode, replies: Record<string, unknown>)
   setTransportForTest((req) => {
     requests.push(req)
     const body = replies[`${req.method} ${req.path}`] ?? (req.path === '/users' ? { items: people } : { items: [], next_before: null })
-    if (body instanceof ApiError) {
-      return Promise.resolve({ status: body.status, body: { error: { code: body.code, message: body.message } } })
-    }
     return Promise.resolve({ status: 200, body })
   })
   render(<QueryClientProvider client={createAppQueryClient()}>{node}</QueryClientProvider>)
