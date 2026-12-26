@@ -43,9 +43,9 @@ function DivisionList({ items }: { items: PayrollItem[] }) {
             </p>
             <p className="ml-auto tabular-nums">{formatCurrency(cost.gross)}</p>
           </div>
-          <div aria-hidden className="mt-1 h-2">
+          <div aria-hidden className="mt-1.5 h-2 rounded-r-sm bg-muted">
             <div
-              className="h-full rounded-r-sm bg-primary"
+              className="h-full rounded-r-sm bg-chart-1"
               style={{ width: `${String(largest === 0 ? 0 : (cost.gross / largest) * 100)}%` }}
             />
           </div>

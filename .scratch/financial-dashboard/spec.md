@@ -50,18 +50,18 @@ Kepala divisi dan staff tidak melihat bagian ini.
 - "Periode terakhir" adalah periode dengan bulan paling baru, draf maupun final, sama dengan periode yang terpilih otomatis di tab Penggajian. Statusnya selalu ditampilkan.
 - "Biaya" berarti total kotor (gaji pokok, tunjangan, lembur). Potongan dihitung dari total kotor dikurangi total bersih, karena daftar periode tidak mengirim potongan.
 - Perubahan dihitung terhadap periode terdekat sebelumnya, dan nama bulannya disebut. Tidak ditampilkan kalau tidak ada pembanding atau pembandingnya nol. Warnanya netral, karena kenaikan biaya penggajian tidak selalu buruk.
-- Tren memakai kolom satu warna. Rentangnya paling banyak 12 bulan kalender yang berakhir di periode terakhir, dan mulai dari periode pertama di rentang itu. Draf memakai warna yang lebih muda dengan legenda.
+- Tren memakai kolom satu warna. Rentangnya paling banyak 12 bulan kalender yang berakhir di periode terakhir, dan mulai dari periode pertama di rentang itu. Draf memakai pola garis dengan legenda, supaya tidak dibedakan oleh warna saja.
 - Nominal di kartu, tooltip, tabel, dan daftar divisi ditulis lengkap. Hanya sumbu yang memakai bentuk ringkas.
 - Biaya per divisi dihitung di klien dari detail periode terakhir, dikelompokkan menurut nama divisi, yang unik di database. Semua divisi ditampilkan.
 - Grafik dibuat dengan HTML dan CSS. Tidak ada library grafik baru.
-- Warna memakai token tema yang ada.
+- Warna grafik memakai token `chart-1`. Total kotor menjadi kartu utama.
 
 ## Testing Decisions
 
 - Satu seam, sudah disetujui pemilik produk: halaman Beranda dirender per peran dengan API tiruan. Test memeriksa apa yang dilihat pengguna dan endpoint apa yang dipanggil, bukan fungsi hitung di dalamnya.
 - Contoh yang diikuti: test Beranda yang sudah ada.
 - Nilai yang diharapkan ditulis langsung sebagai angka, tidak dihitung ulang dengan rumus yang sama.
-- Nama test memakai ID kriteria terima HRIS-12 sampai HRIS-15 yang ditambahkan ke dokumen HRIS.
+- Test memakai ID HRIS-12 sampai HRIS-15, dijalankan sampai lolos, lalu dihapus atas permintaan pemilik produk. Isinya ada di riwayat git.
 - Seam ini tidak menangkap masalah tata letak. Tampilan diperiksa di browser sebelum selesai.
 - Penolakan peran lain di server sudah diuji di test penggajian yang ada.
 

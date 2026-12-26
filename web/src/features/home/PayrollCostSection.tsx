@@ -1,23 +1,39 @@
+import { BanknoteIcon, ReceiptTextIcon, UsersIcon, WalletIcon, type LucideIcon } from 'lucide-react'
 import { useId, type ReactNode } from 'react'
 import { usePayrollPeriods } from '@/api/queries'
 import type { PayrollPeriod } from '@/api/schemas'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import { formatCurrency, formatMonth, formatPercentChange, payrollStatusLabels } from '@/lib/format'
 import { useNavStore } from '@/stores/nav'
 import { PayrollByDivision } from './PayrollByDivision'
 import { PayrollTrend } from './PayrollTrend'
 
-function Figure({ label, value, hint }: { label: string; value: string; hint?: string }) {
+interface FigureProps {
+  icon: LucideIcon
+  label: string
+  value: string
+  hint?: string
+  lead?: boolean
+}
+
+function Figure({ icon: Icon, label, value, hint, lead = false }: FigureProps) {
   const labelId = useId()
+  const muted = lead ? 'text-primary-foreground/75' : 'text-muted-foreground'
   return (
-    <div role="group" aria-labelledby={labelId} className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-      <p id={labelId} className="text-sm text-muted-foreground">
-        {label}
-      </p>
+    <div
+      role="group"
+      aria-labelledby={labelId}
+      className={cn('rounded-xl p-4 ring-1 ring-foreground/10', lead ? 'bg-primary text-primary-foreground' : 'bg-card')}
+    >
+      <div className={cn('flex items-center justify-between gap-2 text-sm', muted)}>
+        <p id={labelId}>{label}</p>
+        <Icon aria-hidden className="size-4" />
+      </div>
       <p className="mt-1 text-2xl font-semibold">{value}</p>
-      {hint ? <p className="mt-1 text-xs text-muted-foreground">{hint}</p> : null}
+      {hint ? <p className={cn('mt-1 text-xs', muted)}>{hint}</p> : null}
     </div>
   )
 }
@@ -33,10 +49,16 @@ function changeHint(latest: PayrollPeriod, previous: PayrollPeriod | undefined):
 function Summary({ latest, previous }: { latest: PayrollPeriod; previous: PayrollPeriod | undefined }) {
   return (
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-      <Figure label="Total kotor" value={formatCurrency(latest.total_gross)} hint={changeHint(latest, previous)} />
-      <Figure label="Potongan" value={formatCurrency(latest.total_gross - latest.total_net)} />
-      <Figure label="Total bersih" value={formatCurrency(latest.total_net)} />
-      <Figure label="Karyawan digaji" value={String(latest.item_count)} />
+      <Figure
+        lead
+        icon={WalletIcon}
+        label="Total kotor"
+        value={formatCurrency(latest.total_gross)}
+        hint={changeHint(latest, previous)}
+      />
+      <Figure icon={ReceiptTextIcon} label="Potongan" value={formatCurrency(latest.total_gross - latest.total_net)} />
+      <Figure icon={BanknoteIcon} label="Total bersih" value={formatCurrency(latest.total_net)} />
+      <Figure icon={UsersIcon} label="Karyawan digaji" value={String(latest.item_count)} />
     </div>
   )
 }
@@ -58,7 +80,7 @@ export function PayrollCostSection() {
     content = (
       <>
         <Summary latest={latest} previous={periods.data[1]} />
-        <div className="grid items-start gap-4 lg:grid-cols-2">
+        <div className="grid gap-3 lg:grid-cols-2">
           <PayrollTrend periods={periods.data} />
           <PayrollByDivision periodId={latest.id} />
         </div>

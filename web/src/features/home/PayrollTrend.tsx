@@ -4,7 +4,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { formatCompactCurrency, formatCurrency, formatMonth, formatShortMonth, payrollStatusLabels } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
-const statusColors = { finalized: 'bg-primary', draft: 'bg-primary/50' }
+const statusFills = {
+  finalized: 'bg-chart-1',
+  draft: 'bg-[repeating-linear-gradient(135deg,var(--chart-1)_0_3px,transparent_3px_6px)]',
+}
 
 function trendMonths(periods: PayrollPeriod[]) {
   const latest = periods[0]?.period_month ?? ''
@@ -27,7 +30,7 @@ export function PayrollTrend({ periods }: { periods: PayrollPeriod[] }) {
         <ul className="flex gap-4 text-xs text-muted-foreground">
           {(['finalized', 'draft'] as const).map((status) => (
             <li key={status} className="flex items-center gap-1.5">
-              <span className={cn('size-2.5 rounded-xs', statusColors[status])} />
+              <span className={cn('size-2.5 rounded-xs', statusFills[status])} />
               {payrollStatusLabels[status]}
             </li>
           ))}
@@ -43,15 +46,15 @@ export function PayrollTrend({ periods }: { periods: PayrollPeriod[] }) {
           <ul aria-label="Grafik total kotor per bulan" className="flex min-w-0 flex-1">
             {months.map(({ month, period }, index) => (
               <li key={month} className="min-w-0 flex-1">
-                <div className="relative h-48 border-y px-px before:absolute before:inset-x-0 before:top-1/2 before:border-t">
+                <div className="relative h-48 border-y px-px before:absolute before:inset-x-0 before:top-1/2 before:border-t before:border-border">
                   {period ? (
                     <button
                       type="button"
                       aria-label={`${formatMonth(month)}, ${payrollStatusLabels[period.status]}, total kotor ${formatCurrency(period.total_gross)}, total bersih ${formatCurrency(period.total_net)}`}
-                      className="group relative flex size-full items-end justify-center rounded-sm hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                      className="group relative flex size-full items-end justify-center rounded-sm transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                     >
                       <span
-                        className={cn('w-full max-w-6 rounded-t-sm', statusColors[period.status])}
+                        className={cn('w-full max-w-6 rounded-t-sm transition-opacity group-hover:opacity-80', statusFills[period.status])}
                         style={{ height: `${String((period.total_gross / max) * 100)}%` }}
                       />
                       <span
