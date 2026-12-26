@@ -46,7 +46,7 @@ export function LoginPage() {
         </svg>
         <p className="relative flex items-center gap-2.5 text-lg font-semibold tracking-tight">
           <Logo onArt />
-          PRERP
+          PREP
         </p>
         <p className="relative max-w-[22ch] text-xl font-semibold tracking-tight text-balance md:max-w-[14ch] md:text-4xl md:leading-tight">
           Chat, tugas, dan urusan karyawan di satu tempat

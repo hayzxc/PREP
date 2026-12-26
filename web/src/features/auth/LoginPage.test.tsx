@@ -9,15 +9,15 @@ afterEach(() => {
   setTransportForTest(null)
 })
 
-describe('UI-04: identitas PRERP', () => {
-  it('halaman login menampilkan nama PRERP', () => {
+describe('UI-04: identitas PREP', () => {
+  it('halaman login menampilkan nama PREP', () => {
     renderWithApi(<LoginPage />, {})
-    expect(screen.getByText('PRERP')).toBeTruthy()
+    expect(screen.getByText('PREP')).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'Masuk' })).toBeTruthy()
   })
 
-  it('judul tab dan ikonnya PRERP', () => {
-    expect(html).toContain('<title>PRERP</title>')
+  it('judul tab dan ikonnya PREP', () => {
+    expect(html).toContain('<title>PREP</title>')
     expect(html).toContain('href="/favicon.svg"')
   })
 })

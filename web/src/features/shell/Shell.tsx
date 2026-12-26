@@ -74,7 +74,7 @@ export function Shell({ me }: { me: Profile }) {
       <header className="flex h-14 shrink-0 items-center gap-1.5 px-3 md:gap-2 md:px-4 print:hidden">
         <span className="flex flex-1 items-center gap-2.5 text-lg font-semibold tracking-tight">
           <Logo />
-          PRERP
+          PREP
         </span>
         {narrow ? (
           <SearchDialog me={me} />

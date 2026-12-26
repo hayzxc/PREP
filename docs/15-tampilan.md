@@ -2,7 +2,7 @@
 
 Terkait: [02-arsitektur.md](02-arsitektur.md), [05-hak-akses.md](05-hak-akses.md)
 
-Nama produk yang dilihat pengguna adalah **PRERP**: di web, judul tab, aplikasi desktop, dan installer. Nama repo, database, folder server, identifier aplikasi desktop, dan environment variable tetap `inventaris-kantor` atau `INVENTARIS_*`.
+Nama produk yang dilihat pengguna adalah **PREP**: di web, judul tab, aplikasi desktop, dan installer. Nama repo, database, folder server, identifier aplikasi desktop, dan environment variable tetap `inventaris-kantor` atau `INVENTARIS_*`.
 
 ## Warna
 
@@ -60,7 +60,7 @@ Nama produk yang dilihat pengguna adalah **PRERP**: di web, judul tab, aplikasi 
 - UI-01: Komponen hanya memakai token warna.
 - UI-02: Kontras teks minimal 4,5:1 dan batas isian minimal 3:1, di mode terang dan gelap.
 - UI-03: Mode Sistem, Terang, dan Gelap bisa dipilih dan diingat di perangkat.
-- UI-04: Nama dan logo PRERP tampil di login, aplikasi, dan judul tab.
+- UI-04: Nama dan logo PREP tampil di login, aplikasi, dan judul tab.
 - UI-05: Menu mengikuti peran, menandai halaman aktif, dan menampilkan jumlah yang menunggu.
 - UI-06: Di layar sempit, paling banyak empat menu tampil di bawah; sisanya di "Lainnya".
 - UI-07: Pencarian hanya menampilkan menu yang boleh dibuka, orang aktif, dan channel yang diikuti.
