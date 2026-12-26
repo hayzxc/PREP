@@ -8,6 +8,7 @@ import type { View } from '@/features/shell/nav'
 import { assigneeOverdue, isFinal } from '@/features/tasks/transitions'
 import { approvalStatusLabels, formatDate, formatDateRange, leaveTypeLabels } from '@/lib/format'
 import { useNavStore } from '@/stores/nav'
+import { PayrollCostSection } from './PayrollCostSection'
 
 interface TileProps {
   label: string
@@ -189,6 +190,7 @@ export function HomePage({ me }: { me: Profile }) {
           {hr ? <AbsentCard /> : null}
         </div>
       ) : null}
+      {hr ? <PayrollCostSection /> : null}
     </div>
   )
 }

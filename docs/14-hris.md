@@ -18,6 +18,10 @@ Isi Beranda:
 - HR: pesan belum dibaca, cuti atau izin terakhir, sisa cuti, siapa yang tidak masuk hari ini, jumlah karyawan aktif.
 - Admin: pengajuan yang menunggu keputusannya, siapa yang tidak masuk hari ini, jumlah karyawan aktif, semua tugas berjalan dan yang lewat tenggat.
 
+Admin dan HR juga melihat bagian **Biaya penggajian** di Beranda:
+
+- Ringkasan periode terbaru, draf maupun final: total kotor, potongan, total bersih, dan jumlah karyawan. Perubahan total kotor dihitung terhadap periode terdekat sebelumnya.
+
 ## Cuti dan izin tidak masuk
 
 - Jenis: `annual` (cuti), `sick` (izin sakit), `other` (izin keperluan lain).
@@ -63,6 +67,8 @@ Isi Beranda:
 - [ ] HRIS-09: Cuti tahunan dibatasi 12 hari per tahun, dan jatah kembali saat pengajuan ditolak atau dibatalkan.
 - [ ] HRIS-10: Penyetuju cuti dan izin hanya kepala divisi pengaju atau admin.
 - [ ] HRIS-11: Peran, divisi, dan status akun diperiksa ulang saat pengajuan disimpan.
+- [ ] HRIS-12: Hanya admin dan HR yang melihat biaya penggajian di Beranda, dan peran lain tidak meminta datanya.
+- [ ] HRIS-13: Ringkasan biaya penggajian memakai periode terbaru, menampilkan statusnya, dan menyebut bulan pembandingnya.
 - [ ] PROF-01: User mengganti foto profilnya sendiri dan foto lama dihapus dari penyimpanan.
 - [ ] PROF-02: User menghapus foto profilnya sendiri.
 - [ ] PROF-03: Foto yang bukan gambar, terlalu besar, atau terdeteksi virus ditolak.

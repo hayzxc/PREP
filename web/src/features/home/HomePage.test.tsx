@@ -1,7 +1,7 @@
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it } from 'vitest'
-import { setTransportForTest } from '@/api/client'
+import { ApiError, setTransportForTest } from '@/api/client'
 import { useNavStore } from '@/stores/nav'
 import { makeProfile, renderWithApi } from '@/test/app'
 import { ids } from '@/test/fixtures'
@@ -13,6 +13,25 @@ const summary = {
   absent_today: [
     { user_id: ids.other, user_name: 'Dewi', division_name: 'Keuangan', leave_type: 'sick', end_date: '2026-12-22' },
   ],
+}
+
+function payrollPeriod(month: string, gross: number, net: number, overrides: Record<string, unknown> = {}) {
+  return {
+    id: ids.conversation,
+    period_month: month,
+    status: 'finalized',
+    total_gross: gross,
+    total_net: net,
+    item_count: 12,
+    finalized_by: ids.third,
+    finalized_at: '2026-11-30T05:00:00Z',
+    created_at: '2026-11-25T03:00:00Z',
+    ...overrides,
+  }
+}
+
+async function payrollSection() {
+  return within(await screen.findByRole('region', { name: 'Biaya penggajian' }))
 }
 
 afterEach(() => {
@@ -45,5 +64,67 @@ describe('Beranda', () => {
     const paths = requests.map((req) => req.path)
     expect(paths).not.toContain('/hris/summary')
     expect(paths).not.toContain('/approvals')
+  })
+})
+
+describe('Biaya penggajian di Beranda', () => {
+  it.each(['head', 'staff'] as const)('HRIS-12: %s tidak melihat biaya penggajian dan tidak memintanya', async (role) => {
+    const requests = renderWithApi(<HomePage me={makeProfile(role)} />, {})
+    await screen.findByRole('button', { name: /Tugas berjalan\s*0/ })
+    expect(screen.queryByRole('region', { name: 'Biaya penggajian' })).toBeNull()
+    expect(requests.filter((req) => req.path.startsWith('/hris/payrolls'))).toEqual([])
+  })
+
+  it.each(['admin', 'hr'] as const)('HRIS-13: %s melihat ringkasan periode terbaru dan perubahannya', async (role) => {
+    renderWithApi(<HomePage me={makeProfile(role)} />, {
+      'GET /hris/summary': summary,
+      'GET /hris/payrolls': {
+        items: [
+          payrollPeriod('2026-12', 110_000_000, 104_500_000, { id: ids.file, status: 'draft', item_count: 13 }),
+          payrollPeriod('2026-10', 100_000_000, 97_000_000),
+        ],
+      },
+    })
+    const section = await payrollSection()
+    expect(await section.findByText('Desember 2026')).toBeTruthy()
+    expect(section.getByText('Draf')).toBeTruthy()
+    expect(section.getByRole('group', { name: 'Total kotor' }).textContent).toMatch(/Rp\s110\.000\.000.*\+10% dibanding Oktober 2026/)
+    expect(section.getByRole('group', { name: 'Potongan' }).textContent).toMatch(/Rp\s5\.500\.000/)
+    expect(section.getByRole('group', { name: 'Total bersih' }).textContent).toMatch(/Rp\s104\.500\.000/)
+    expect(section.getByRole('group', { name: 'Karyawan digaji' }).textContent).toContain('13')
+    await userEvent.click(section.getByRole('button', { name: 'Buka HRIS' }))
+    expect(useNavStore.getState().view).toBe('hris')
+  })
+
+  it('HRIS-13: periode pertama tampil tanpa perubahan', async () => {
+    renderWithApi(<HomePage me={makeProfile('hr')} />, {
+      'GET /hris/summary': summary,
+      'GET /hris/payrolls': { items: [payrollPeriod('2026-12', 110_000_000, 104_500_000)] },
+    })
+    const section = await payrollSection()
+    expect(await section.findByText('Final')).toBeTruthy()
+    expect(section.queryByText(/dibanding/)).toBeNull()
+  })
+
+  it('HRIS-13: memberi tahu saat belum ada periode', async () => {
+    renderWithApi(<HomePage me={makeProfile('hr')} />, { 'GET /hris/summary': summary })
+    const section = await payrollSection()
+    expect(await section.findByText('Belum ada periode penggajian.')).toBeTruthy()
+    expect(section.queryByRole('group', { name: 'Total kotor' })).toBeNull()
+  })
+
+  it('HRIS-13: menampilkan kegagalan dan bisa dicoba lagi tanpa mengganggu bagian lain', async () => {
+    const replies: Record<string, unknown> = {
+      'GET /hris/summary': summary,
+      'GET /hris/payrolls': new ApiError(403, 'forbidden', 'Tidak boleh.', true),
+    }
+    renderWithApi(<HomePage me={makeProfile('hr')} />, replies)
+    const section = await payrollSection()
+    expect(await section.findByRole('alert')).toBeTruthy()
+    expect(section.queryByRole('group', { name: 'Total kotor' })).toBeNull()
+    expect(await screen.findByText('Dewi')).toBeTruthy()
+    replies['GET /hris/payrolls'] = { items: [payrollPeriod('2026-12', 110_000_000, 104_500_000)] }
+    await userEvent.click(section.getByRole('button', { name: 'Coba lagi' }))
+    expect(await section.findByRole('group', { name: 'Total kotor' })).toBeTruthy()
   })
 })

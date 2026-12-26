@@ -14,6 +14,7 @@ const timeOnly = new Intl.DateTimeFormat('id-ID', { timeStyle: 'short' })
 const dateOnly = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeZone: 'UTC' })
 const monthYear = new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 const currencyIdr = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 })
+const percentChange = new Intl.NumberFormat('id-ID', { style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero' })
 
 export function formatDateTime(value: string): string {
   return dateTime.format(new Date(value))
@@ -37,6 +38,10 @@ export function formatMonth(yearMonth: string): string {
 
 export function formatCurrency(amount: number): string {
   return currencyIdr.format(amount)
+}
+
+export function formatPercentChange(ratio: number): string {
+  return percentChange.format(ratio)
 }
 
 export function formatBytes(bytes: number): string {
