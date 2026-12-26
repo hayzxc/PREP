@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it } from 'vitest'
 import { ApiError, setTransportForTest } from '@/api/client'
@@ -86,8 +86,7 @@ describe('Biaya penggajian di Beranda', () => {
       },
     })
     const section = await payrollSection()
-    expect(await section.findByText('Desember 2026')).toBeTruthy()
-    expect(section.getByText('Draf')).toBeTruthy()
+    expect((await section.findByRole('group', { name: 'Periode terbaru' })).textContent).toBe('Desember 2026Draf')
     expect(section.getByRole('group', { name: 'Total kotor' }).textContent).toMatch(/Rp\s110\.000\.000.*\+10% dibanding Oktober 2026/)
     expect(section.getByRole('group', { name: 'Potongan' }).textContent).toMatch(/Rp\s5\.500\.000/)
     expect(section.getByRole('group', { name: 'Total bersih' }).textContent).toMatch(/Rp\s104\.500\.000/)
@@ -102,7 +101,7 @@ describe('Biaya penggajian di Beranda', () => {
       'GET /hris/payrolls': { items: [payrollPeriod('2026-12', 110_000_000, 104_500_000)] },
     })
     const section = await payrollSection()
-    expect(await section.findByText('Final')).toBeTruthy()
+    expect((await section.findByRole('group', { name: 'Periode terbaru' })).textContent).toBe('Desember 2026Final')
     expect(section.queryByText(/dibanding/)).toBeNull()
   })
 
@@ -126,5 +125,52 @@ describe('Biaya penggajian di Beranda', () => {
     replies['GET /hris/payrolls'] = { items: [payrollPeriod('2026-12', 110_000_000, 104_500_000)] }
     await userEvent.click(section.getByRole('button', { name: 'Coba lagi' }))
     expect(await section.findByRole('group', { name: 'Total kotor' })).toBeTruthy()
+  })
+
+  it('HRIS-14: tren memuat 12 bulan terakhir berurutan, bulan tanpa periode, dan status draf', async () => {
+    renderWithApi(<HomePage me={makeProfile('admin')} />, {
+      'GET /hris/summary': summary,
+      'GET /hris/payrolls': {
+        items: [
+          payrollPeriod('2026-12', 110_000_000, 104_500_000, { id: ids.file, status: 'draft' }),
+          payrollPeriod('2026-10', 100_000_000, 97_000_000, { id: ids.task }),
+          payrollPeriod('2026-01', 90_000_000, 88_000_000, { id: ids.division }),
+          payrollPeriod('2025-12', 80_000_000, 79_000_000, { id: ids.otherDivision }),
+        ],
+      },
+    })
+    const section = await payrollSection()
+    await userEvent.click(await section.findByText('Lihat sebagai tabel'))
+    const rows = within(section.getByRole('table', { name: 'Tren total kotor per bulan' })).getAllByRole('row')
+    expect(rows).toHaveLength(13)
+    expect(rows[1]?.textContent).toMatch(/^Januari 2026Final.*90\.000\.000.*88\.000\.000$/)
+    expect(rows[10]?.textContent).toMatch(/^Oktober 2026Final.*100\.000\.000.*97\.000\.000$/)
+    expect(rows[11]?.textContent).toBe('November 2026Tidak ada periode--')
+    expect(rows[12]?.textContent).toMatch(/^Desember 2026Draf.*110\.000\.000.*104\.500\.000$/)
+  })
+
+  it('HRIS-14: rincian kolom tren muncul saat difokuskan dan bulan kosong tidak punya kolom', async () => {
+    renderWithApi(<HomePage me={makeProfile('hr')} />, {
+      'GET /hris/summary': summary,
+      'GET /hris/payrolls': {
+        items: [
+          payrollPeriod('2026-12', 110_000_000, 104_500_000, { id: ids.file, status: 'draft' }),
+          payrollPeriod('2026-10', 100_000_000, 97_000_000),
+        ],
+      },
+    })
+    const section = await payrollSection()
+    const columns = within(await section.findByRole('list', { name: 'Grafik total kotor per bulan' })).getAllByRole('button')
+    expect(columns.map((column) => column.getAttribute('aria-label'))).toEqual([
+      expect.stringMatching(/^Oktober 2026, Final, total kotor Rp\s100\.000\.000, total bersih Rp\s97\.000\.000$/),
+      expect.stringMatching(/^Desember 2026, Draf, total kotor Rp\s110\.000\.000, total bersih Rp\s104\.500\.000$/),
+    ])
+    expect(section.queryByRole('tooltip')).toBeNull()
+    act(() => {
+      columns[1]?.focus()
+    })
+    expect(section.getByRole('tooltip').textContent).toMatch(/Desember 2026.*Draf.*110\.000\.000.*104\.500\.000/)
+    await userEvent.keyboard('{Escape}')
+    expect(section.queryByRole('tooltip')).toBeNull()
   })
 })

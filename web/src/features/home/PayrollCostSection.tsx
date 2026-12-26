@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { formatCurrency, formatMonth, formatPercentChange, payrollStatusLabels } from '@/lib/format'
 import { useNavStore } from '@/stores/nav'
+import { PayrollTrend } from './PayrollTrend'
 
 function Figure({ label, value, hint }: { label: string; value: string; hint?: string }) {
   const labelId = useId()
@@ -53,7 +54,12 @@ export function PayrollCostSection() {
   } else if (latest === undefined) {
     content = <p className="text-sm text-muted-foreground">Belum ada periode penggajian.</p>
   } else {
-    content = <Summary latest={latest} previous={periods.data[1]} />
+    content = (
+      <>
+        <Summary latest={latest} previous={periods.data[1]} />
+        <PayrollTrend periods={periods.data} />
+      </>
+    )
   }
 
   return (
@@ -64,12 +70,12 @@ export function PayrollCostSection() {
             Biaya penggajian
           </h2>
           {latest ? (
-            <>
+            <div role="group" aria-label="Periode terbaru" className="flex items-center gap-2">
               <span className="text-sm text-muted-foreground">{formatMonth(latest.period_month)}</span>
               <Badge variant={latest.status === 'finalized' ? 'secondary' : 'outline'}>
                 {payrollStatusLabels[latest.status]}
               </Badge>
-            </>
+            </div>
           ) : null}
         </div>
         <Button

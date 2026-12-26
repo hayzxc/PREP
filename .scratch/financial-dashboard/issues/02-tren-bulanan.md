@@ -4,10 +4,10 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] HRIS-14: Tren berurutan dari bulan terlama ke terbaru, paling banyak 12 bulan, dan bulan tanpa periode tetap terlihat kosong.
-- [ ] Bulan draf dibedakan dari bulan final dan ada legendanya.
-- [ ] Rincian kolom memuat bulan, status, total kotor, dan total bersih, dan bisa dicapai dengan keyboard.
-- [ ] Tabel memuat data yang sama dengan grafik.
-- [ ] Dokumen HRIS diperbarui.
+- [x] HRIS-14: Tren berurutan dari bulan terlama ke terbaru, paling banyak 12 bulan, dan bulan tanpa periode tetap terlihat kosong.
+- [x] Bulan draf dibedakan dari bulan final dan ada legendanya.
+- [x] Rincian kolom memuat bulan, status, total kotor, dan total bersih, dan bisa dicapai dengan keyboard.
+- [x] Tabel memuat data yang sama dengan grafik.
+- [x] Dokumen HRIS diperbarui.
