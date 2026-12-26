@@ -4,9 +4,9 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] HRIS-15: Divisi diurutkan dari biaya terbesar, dan jumlah semua divisi sama dengan total kotor periode itu.
-- [ ] Karyawan tanpa divisi dikelompokkan sebagai "Tanpa divisi".
-- [ ] Kegagalan memuat rincian tidak menyembunyikan ringkasan dan tren.
-- [ ] Dokumen HRIS diperbarui.
+- [x] HRIS-15: Divisi diurutkan dari biaya terbesar, dan jumlah semua divisi sama dengan total kotor periode itu.
+- [x] Karyawan tanpa divisi dikelompokkan sebagai "Tanpa divisi".
+- [x] Kegagalan memuat rincian tidak menyembunyikan ringkasan dan tren.
+- [x] Dokumen HRIS diperbarui.

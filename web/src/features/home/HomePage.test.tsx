@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it } from 'vitest'
 import { ApiError, setTransportForTest } from '@/api/client'
@@ -27,6 +27,23 @@ function payrollPeriod(month: string, gross: number, net: number, overrides: Rec
     finalized_at: '2026-11-30T05:00:00Z',
     created_at: '2026-11-25T03:00:00Z',
     ...overrides,
+  }
+}
+
+function payrollItem(id: string, division: string | null, base: number, allowances: number, overtime: number, deductions: number) {
+  return {
+    id,
+    period_id: ids.conversation,
+    user_id: id,
+    user_name: 'Sari',
+    ...(division === null ? {} : { division_name: division }),
+    base_salary: base,
+    allowances,
+    overtime_pay: overtime,
+    deductions,
+    net_salary: base + allowances + overtime - deductions,
+    note: null,
+    updated_at: '2026-12-15T03:00:00Z',
   }
 }
 
@@ -149,7 +166,7 @@ describe('Biaya penggajian di Beranda', () => {
     expect(rows[12]?.textContent).toMatch(/^Desember 2026Draf.*110\.000\.000.*104\.500\.000$/)
   })
 
-  it('HRIS-14: rincian kolom tren muncul saat difokuskan dan bulan kosong tidak punya kolom', async () => {
+  it('HRIS-14: tiap kolom tren memuat rinciannya dan bulan kosong tidak punya kolom', async () => {
     renderWithApi(<HomePage me={makeProfile('hr')} />, {
       'GET /hris/summary': summary,
       'GET /hris/payrolls': {
@@ -165,12 +182,42 @@ describe('Biaya penggajian di Beranda', () => {
       expect.stringMatching(/^Oktober 2026, Final, total kotor Rp\s100\.000\.000, total bersih Rp\s97\.000\.000$/),
       expect.stringMatching(/^Desember 2026, Draf, total kotor Rp\s110\.000\.000, total bersih Rp\s104\.500\.000$/),
     ])
-    expect(section.queryByRole('tooltip')).toBeNull()
-    act(() => {
-      columns[1]?.focus()
+  })
+
+  it('HRIS-15: biaya per divisi memakai periode terbaru, urut dari terbesar, termasuk tanpa divisi', async () => {
+    const latest = payrollPeriod('2026-12', 40_000_000, 39_000_000, { item_count: 4 })
+    renderWithApi(<HomePage me={makeProfile('admin')} />, {
+      'GET /hris/summary': summary,
+      'GET /hris/payrolls': { items: [latest, payrollPeriod('2026-11', 30_000_000, 30_000_000, { id: ids.file })] },
+      [`GET /hris/payrolls/${ids.conversation}`]: {
+        ...latest,
+        items: [
+          payrollItem(ids.self, 'Keuangan', 8_000_000, 1_000_000, 0, 0),
+          payrollItem(ids.other, 'Operasional', 9_000_000, 0, 2_000_000, 1_000_000),
+          payrollItem(ids.third, null, 7_000_000, 0, 0, 0),
+          payrollItem(ids.task, 'Operasional', 12_000_000, 1_000_000, 0, 0),
+        ],
+      },
     })
-    expect(section.getByRole('tooltip').textContent).toMatch(/Desember 2026.*Draf.*110\.000\.000.*104\.500\.000/)
-    await userEvent.keyboard('{Escape}')
-    expect(section.queryByRole('tooltip')).toBeNull()
+    const section = await payrollSection()
+    const list = await section.findByRole('list', { name: 'Total kotor per divisi' })
+    expect(within(list).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      expect.stringMatching(/^Operasional2 karyawanRp\s24\.000\.000$/),
+      expect.stringMatching(/^Keuangan1 karyawanRp\s9\.000\.000$/),
+      expect.stringMatching(/^Tanpa divisi1 karyawanRp\s7\.000\.000$/),
+    ])
+  })
+
+  it('HRIS-15: kegagalan rincian divisi tidak menyembunyikan ringkasan dan tren', async () => {
+    renderWithApi(<HomePage me={makeProfile('hr')} />, {
+      'GET /hris/summary': summary,
+      'GET /hris/payrolls': { items: [payrollPeriod('2026-12', 110_000_000, 104_500_000)] },
+      [`GET /hris/payrolls/${ids.conversation}`]: new ApiError(404, 'not_found', 'Data tidak ditemukan.', true),
+    })
+    const section = await payrollSection()
+    expect(await section.findByRole('alert')).toBeTruthy()
+    expect(section.queryByRole('list', { name: 'Total kotor per divisi' })).toBeNull()
+    expect(section.getByRole('group', { name: 'Total kotor' })).toBeTruthy()
+    expect(section.getByRole('list', { name: 'Grafik total kotor per bulan' })).toBeTruthy()
   })
 })

@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { formatCurrency, formatMonth, formatPercentChange, payrollStatusLabels } from '@/lib/format'
 import { useNavStore } from '@/stores/nav'
+import { PayrollByDivision } from './PayrollByDivision'
 import { PayrollTrend } from './PayrollTrend'
 
 function Figure({ label, value, hint }: { label: string; value: string; hint?: string }) {
@@ -57,7 +58,10 @@ export function PayrollCostSection() {
     content = (
       <>
         <Summary latest={latest} previous={periods.data[1]} />
-        <PayrollTrend periods={periods.data} />
+        <div className="grid items-start gap-4 lg:grid-cols-2">
+          <PayrollTrend periods={periods.data} />
+          <PayrollByDivision periodId={latest.id} />
+        </div>
       </>
     )
   }

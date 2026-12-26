@@ -22,6 +22,7 @@ Admin dan HR juga melihat bagian **Biaya penggajian** di Beranda:
 
 - Ringkasan periode terbaru, draf maupun final: total kotor, potongan, total bersih, dan jumlah karyawan. Perubahan total kotor dihitung terhadap periode terdekat sebelumnya.
 - Tren total kotor per bulan, paling banyak 12 bulan yang berakhir di periode terbaru. Bulan tanpa periode dibiarkan kosong, dan draf dibedakan dari final. Data yang sama tersedia sebagai tabel.
+- Total kotor per divisi untuk periode terbaru, dari yang terbesar. Karyawan tanpa divisi masuk "Tanpa divisi". Divisi yang dipakai adalah divisi karyawan saat ini, bukan saat periode dibuat.
 
 ## Cuti dan izin tidak masuk
 
@@ -71,6 +72,7 @@ Admin dan HR juga melihat bagian **Biaya penggajian** di Beranda:
 - [ ] HRIS-12: Hanya admin dan HR yang melihat biaya penggajian di Beranda, dan peran lain tidak meminta datanya.
 - [ ] HRIS-13: Ringkasan biaya penggajian memakai periode terbaru, menampilkan statusnya, dan menyebut bulan pembandingnya.
 - [ ] HRIS-14: Tren biaya penggajian berurutan, paling banyak 12 bulan, dan memperlihatkan bulan tanpa periode dan status draf.
+- [ ] HRIS-15: Biaya per divisi diurutkan dari yang terbesar dan mencakup karyawan tanpa divisi.
 - [ ] PROF-01: User mengganti foto profilnya sendiri dan foto lama dihapus dari penyimpanan.
 - [ ] PROF-02: User menghapus foto profilnya sendiri.
 - [ ] PROF-03: Foto yang bukan gambar, terlalu besar, atau terdeteksi virus ditolak.
